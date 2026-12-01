@@ -261,8 +261,9 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         done
     });
     crate::dialogs::release_keyboard(app, ctx);
+    let should_close = resp.should_close();
     let mut done = resp.inner;
-    if done.is_none() && resp.should_close() {
+    if done.is_none() && should_close {
         done = Some(Done::Cancel);
     }
     match done {
