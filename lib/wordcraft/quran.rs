@@ -18,6 +18,8 @@ static DATA_JSON: &str = include_str!("quran_data/quran_kemenag.json");
 static LPMQ_TTF: &[u8] = include_bytes!("quran_data/lpmq.ttf");
 
 const QURAN_FONT: &str = "LPMQ Isep Misbah";
+/// Font Latin: Noto Serif (keluarga "serif" bawaan Android, ada di /system/fonts semua perangkat AOSP).
+const LATIN_FONT: &str = "Noto Serif";
 const BASMALAH: &str = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ";
 // Jarak antar-blok (pt), sama dengan WonderQuranLO (250 dan 60 per 100 mm).
 const GAP_AYAT: f32 = 7.09;
@@ -415,6 +417,8 @@ fn para(text: &str, rtl: bool, align: &str, size: f32, before: f32, after: f32, 
     let mut rpr = String::new();
     if rtl {
         rpr.push_str(&format!(r#"<w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:cs="{f}"/><w:rtl/>"#, f = QURAN_FONT));
+    } else {
+        rpr.push_str(&format!(r#"<w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:cs="{q}"/>"#, f = LATIN_FONT, q = QURAN_FONT));
     }
     rpr.push_str(&format!(r#"<w:sz w:val="{hp}"/><w:szCs w:val="{hp}"/>"#));
     format!(r#"<w:p>{ppr}<w:r><w:rPr>{rpr}</w:rPr><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, esc(text))
@@ -433,8 +437,10 @@ fn docx(body: &str) -> Result<Vec<u8>, String> {
     z.finish().map_err(|e| format!("{e:?}"))
 }
 
-/// Titik sisip: seleksi diciutkan ke ujung; bila paragraf kursor berisi teks, mulai paragraf
-/// baru sesudahnya (potongan .docx menyatu dengan paragraf kursor).
+/// Titik sisip: seleksi diciutkan ke ujung, kursor ke akhir paragrafnya. Potongan .docx diawali
+/// paragraf KOSONG: `insert_fragment` meleburkan paragraf pertama potongan ke paragraf kursor
+/// (dan memakai format paragraf kursor), jadi yang melebur hanya paragraf kosong itu dan semua
+/// ayat/terjemah masuk utuh dengan formatnya sendiri (RTL justify, dst.).
 fn prepare(app: &mut WordApp) -> Result<(), String> {
     let sel = app.run("document.selection", json!({}))?;
     if sel.get("anchor") != sel.get("focus") {
@@ -442,20 +448,17 @@ fn prepare(app: &mut WordApp) -> Result<(), String> {
     }
     app.run("select.paragraph", json!({}))?;
     let sel = app.run("document.selection", json!({}))?;
-    let has_text = sel.get("text").and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty());
     let focus = sel.get("focus").cloned().unwrap_or_else(|| json!({}));
     let story = focus.get("story").cloned().unwrap_or_else(|| json!("body"));
     let path = focus.get("path").cloned().unwrap_or_else(|| json!([0]));
     app.run("caret.set", json!({"pos": {"story": story, "path": path, "off": 1_000_000_000u64}}))?;
-    if has_text {
-        app.run("text.newParagraph", json!({}))?;
-    }
     Ok(())
 }
 
 fn insert(app: &mut WordApp, s: &Surah, a: u32, b: u32, ar: bool, tr: bool, reff: bool) -> Result<(), String> {
     ensure_font();
-    let mut body = String::new();
+    // Paragraf kosong pembuka (lihat `prepare`).
+    let mut body = String::from("<w:p/>");
     if ar && a == 1 && s.nomor != 1 && s.nomor != 9 {
         body.push_str(&para(BASMALAH, true, "center", 20.0, 0.0, GAP_ID, 1.2));
     }
@@ -465,12 +468,14 @@ fn insert(app: &mut WordApp, s: &Surah, a: u32, b: u32, ar: bool, tr: bool, reff
         }
         if tr {
             let t = if reff { format!("{} (QS. {}: {})", ay.id, s.latin, ay.n) } else { format!("{}. {}", ay.n, ay.id) };
-            body.push_str(&para(&t, false, "left", 12.0, 0.0, GAP_ID, 1.0));
+            body.push_str(&para(&t, false, "justify", 12.0, 0.0, GAP_ID, 1.0));
         }
     }
     if tr && !reff {
         body.push_str(&para(&format!("(QS. {}: {}-{})", s.latin, a, b), false, "center", 12.0, 0.0, 0.0, 1.0));
     }
+    // Paragraf kosong penutup tanpa format: kursor mendarat di paragraf biasa sesudah sisipan.
+    body.push_str("<w:p/>");
     let bytes = docx(&body)?;
     let path = std::env::temp_dir().join("wordcraft-plus-ayat.docx");
     std::fs::write(&path, bytes).map_err(|e| format!("gagal menulis berkas sementara: {e}"))?;
