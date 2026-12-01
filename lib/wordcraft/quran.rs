@@ -120,6 +120,8 @@ struct Dlg {
     query: String,
     results: Vec<(usize, u32)>,
     searched: bool,
+    picking: bool,
+    filter: String,
     ar: bool,
     tr: bool,
     reff: bool,
@@ -136,6 +138,8 @@ impl Default for Dlg {
             query: String::new(),
             results: Vec::new(),
             searched: false,
+            picking: false,
+            filter: String::new(),
             ar: true,
             tr: true,
             reff: true,
@@ -177,24 +181,43 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         ui.spacing_mut().interact_size.y = 30.0;
         ui.label(RichText::new("Sisip Ayat Al-Qur'an").size(18.0).strong());
         ui.add_space(2.0);
+        // Pemilih surah di DALAM dialog (popup ComboBox egui tergambar di belakang Modal).
         ui.horizontal(|ui| {
             ui.label("Surah:");
             let cur = &surahs[d.surah];
-            egui::ComboBox::from_id_salt("artcraft.quran.surah")
-                .width(330.0)
-                .height(420.0)
-                .selected_text(format!("{}. {} — {}", cur.nomor, cur.latin, cur.arti))
-                .show_ui(ui, |ui| {
-                    for (i, s) in surahs.iter().enumerate() {
-                        let text = format!("{}. {} — {} ({} ayat)", s.nomor, s.latin, s.arti, s.ayat.len());
-                        if ui.selectable_label(i == d.surah, text).clicked() && i != d.surah {
-                            d.surah = i;
-                            d.from = "1".into();
-                            d.to = s.ayat.len().to_string();
-                        }
-                    }
-                });
+            let arrow = if d.picking { "▲" } else { "▼" };
+            let text = format!("{}. {} — {}   {}", cur.nomor, cur.latin, cur.arti, arrow);
+            if ui.add(egui::Button::new(text).min_size(vec2(340.0, 34.0))).clicked() {
+                d.picking = !d.picking;
+                d.filter.clear();
+            }
         });
+        if d.picking {
+            ui.add(egui::TextEdit::singleline(&mut d.filter).desired_width(f32::INFINITY).hint_text("saring: nama atau nomor surah"));
+            let f = d.filter.trim().to_lowercase();
+            let mut chosen = None;
+            egui::ScrollArea::vertical().id_salt("artcraft.quran.surahList").max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+                for (i, s) in surahs.iter().enumerate() {
+                    let text = format!("{}. {} — {} ({} ayat)", s.nomor, s.latin, s.arti, s.ayat.len());
+                    if !f.is_empty() && !text.to_lowercase().contains(&f) {
+                        continue;
+                    }
+                    let r = ui.selectable_label(i == d.surah, RichText::new(text).size(15.0));
+                    if r.clicked() {
+                        chosen = Some(i);
+                    }
+                }
+            });
+            if let Some(i) = chosen {
+                if i != d.surah {
+                    d.surah = i;
+                    d.from = "1".into();
+                    d.to = surahs[i].ayat.len().to_string();
+                }
+                d.picking = false;
+            }
+            ui.separator();
+        }
         ui.horizontal(|ui| {
             ui.add_enabled_ui(!d.full, |ui| {
                 ui.label("Ayat dari");
