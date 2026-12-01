@@ -146,7 +146,7 @@ case "$APP" in
     effectcraft) TITLE="EffectCraft" ;;
     designcraft) TITLE="DesignCraft" ;;
     figcraft) TITLE="FigCraft" ;;
-    wordcraft) TITLE="WordCraft" ;;
+    wordcraft) TITLE="WordCraft Plus" ;;
     soundcraft) TITLE="SoundCraft" ;;
     deckcraft) TITLE="DeckCraft" ;;
     cadcraft) TITLE="CADCraft" ;;
@@ -2618,6 +2618,9 @@ bash "$ROOT/lib/deckcraft_thumbs_touch.sh" "$SRC" "$APP" "$TITLE"
 
 # WordCraft: Word-style document tab strip (several documents in the one Android window).
 bash "$ROOT/lib/wordcraft_doc_tabs.sh" "$SRC" "$APP" "$TITLE"
+
+# WordCraft Plus: Insert › Al-Qur'an › Sisip Ayat (offline Quran + Kemenag translation, LPMQ font).
+bash "$ROOT/lib/wordcraft_quran.sh" "$SRC" "$APP" "$TITLE"
 
 # Unofficial Android port disclaimer in About dialogs.
 bash "$ROOT/lib/about_dialog.sh" "$SRC" "$APP" "$TITLE"
