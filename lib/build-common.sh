@@ -2610,6 +2610,9 @@ bash "$ROOT/lib/subcraft.sh" "$SRC" "$APP" "$TITLE"
 # Topbar modifiers (Shift, Ctrl, Alt toggle buttons integrated into topbar/ribbon for 6 apps).
 bash "$ROOT/lib/topbar_modifiers.sh" "$SRC" "$APP" "$TITLE" "$NO_BUTTONS"
 
+# DeckCraft: wider spacing for the full-screen slide show control bar (touch-friendly).
+bash "$ROOT/lib/deckcraft_show_bar.sh" "$SRC" "$APP" "$TITLE"
+
 # Unofficial Android port disclaimer in About dialogs.
 bash "$ROOT/lib/about_dialog.sh" "$SRC" "$APP" "$TITLE"
 
