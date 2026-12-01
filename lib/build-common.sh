@@ -2616,6 +2616,9 @@ bash "$ROOT/lib/deckcraft_show_bar.sh" "$SRC" "$APP" "$TITLE"
 # DeckCraft: thumbnail pane gestures swapped — one finger scrolls, two fingers reorder slides.
 bash "$ROOT/lib/deckcraft_thumbs_touch.sh" "$SRC" "$APP" "$TITLE"
 
+# WordCraft: Word-style document tab strip (several documents in the one Android window).
+bash "$ROOT/lib/wordcraft_doc_tabs.sh" "$SRC" "$APP" "$TITLE"
+
 # Unofficial Android port disclaimer in About dialogs.
 bash "$ROOT/lib/about_dialog.sh" "$SRC" "$APP" "$TITLE"
 
