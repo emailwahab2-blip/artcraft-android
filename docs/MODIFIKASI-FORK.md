@@ -58,7 +58,11 @@ Fitur ini adalah port dari add-in LibreOffice *Quran For LibreOffice Writer* (Wo
 - **Ikon ribbon:** digambar sendiri lewat `crate::quran::paint_icon`, dengan kait di `icons.rs`.
 - **Belum ada:** tafsir (di LibreOffice ada Al-Qurthubi, tetapi datanya 74 MB).
 
-### 3. Nama tampilan "WordCraft Plus"
+### 3. Font bawaan dokumen
+- `lib/wordcraft_default_fonts.sh`: `BODY_FONT`/`HEADING_FONT` di `crates/doc/src/styles.rs` diganti dari Aptos (tak ada di Android) → **Noto Serif** (keluarga serif bawaan Android); font Arab bawaan (`font_cs` di `default_chr`) → **LPMQ Isep Misbah**, yang dipasang otomatis sejak app jalan. Berlaku untuk dokumen baru & teks tanpa font sendiri.
+- Sisip Ayat: potongan .docx diawali & diakhiri paragraf kosong, karena `insert_fragment` meleburkan paragraf pertama potongan ke paragraf kursor dan memakai format paragraf kursor (dulu ayat dari "Cari Ayat" jadi LTR). Terjemah rata kanan-kiri, font Noto Serif.
+
+### 3b. Nama tampilan "WordCraft Plus"
 
 - `lib/build-common.sh`: `wordcraft) TITLE="WordCraft Plus"`. Ini mengubah label launcher dan teks disclaimer "unofficial android port".
 - `lib/wordcraft_quran.sh` juga mengubah tiga tempat lain:
