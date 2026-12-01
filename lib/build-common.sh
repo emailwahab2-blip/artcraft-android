@@ -2613,6 +2613,9 @@ bash "$ROOT/lib/topbar_modifiers.sh" "$SRC" "$APP" "$TITLE" "$NO_BUTTONS"
 # DeckCraft: wider spacing for the full-screen slide show control bar (touch-friendly).
 bash "$ROOT/lib/deckcraft_show_bar.sh" "$SRC" "$APP" "$TITLE"
 
+# DeckCraft: thumbnail pane gestures swapped — one finger scrolls, two fingers reorder slides.
+bash "$ROOT/lib/deckcraft_thumbs_touch.sh" "$SRC" "$APP" "$TITLE"
+
 # Unofficial Android port disclaimer in About dialogs.
 bash "$ROOT/lib/about_dialog.sh" "$SRC" "$APP" "$TITLE"
 
