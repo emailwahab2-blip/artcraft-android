@@ -1582,6 +1582,7 @@ impl State {
             accesskit_update,
             num_completed_passes: _,    // `egui::Context::run` handles this
             request_discard_reasons: _, // `egui::Context::run` handles this
+            .. // newer storytold egui adds `retired_ime_resets` (no IME-reset tracker here)
         } = platform_output;
 
         for command in commands {
