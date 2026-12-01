@@ -121,6 +121,7 @@ struct Dlg {
     results: Vec<(usize, u32)>,
     searched: bool,
     picking: bool,
+    tab_search: bool,
     filter: String,
     ar: bool,
     tr: bool,
@@ -139,6 +140,7 @@ impl Default for Dlg {
             results: Vec::new(),
             searched: false,
             picking: false,
+            tab_search: false,
             filter: String::new(),
             ar: true,
             tr: true,
@@ -181,87 +183,122 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         ui.spacing_mut().interact_size.y = 30.0;
         ui.label(RichText::new("Sisip Ayat Al-Qur'an").size(18.0).strong());
         ui.add_space(2.0);
-        // Pemilih surah di DALAM dialog (popup ComboBox egui tergambar di belakang Modal).
+        // Dua tab seperti Wonder Office: Pilih Ayat | Cari Ayat. Tinggi daftar dibatasi menurut
+        // tinggi layar agar opsi & tombol Sisipkan di bawah selalu terlihat.
+        let list_h = (ctx.content_rect().height() - 470.0).clamp(140.0, 330.0);
         ui.horizontal(|ui| {
-            ui.label("Surah:");
-            let cur = &surahs[d.surah];
-            let arrow = if d.picking { "▲" } else { "▼" };
-            let text = format!("{}. {} — {}   {}", cur.nomor, cur.latin, cur.arti, arrow);
-            if ui.add(egui::Button::new(text).min_size(vec2(340.0, 34.0))).clicked() {
-                d.picking = !d.picking;
-                d.filter.clear();
+            if ui.selectable_label(!d.tab_search, RichText::new("   Pilih Ayat   ").size(15.0)).clicked() {
+                d.tab_search = false;
             }
-        });
-        if d.picking {
-            ui.add(egui::TextEdit::singleline(&mut d.filter).desired_width(f32::INFINITY).hint_text("saring: nama atau nomor surah"));
-            let f = d.filter.trim().to_lowercase();
-            let mut chosen = None;
-            egui::ScrollArea::vertical().id_salt("artcraft.quran.surahList").max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
-                for (i, s) in surahs.iter().enumerate() {
-                    let text = format!("{}. {} — {} ({} ayat)", s.nomor, s.latin, s.arti, s.ayat.len());
-                    if !f.is_empty() && !text.to_lowercase().contains(&f) {
-                        continue;
-                    }
-                    let r = ui.selectable_label(i == d.surah, RichText::new(text).size(15.0));
-                    if r.clicked() {
-                        chosen = Some(i);
-                    }
-                }
-            });
-            if let Some(i) = chosen {
-                if i != d.surah {
-                    d.surah = i;
-                    d.from = "1".into();
-                    d.to = surahs[i].ayat.len().to_string();
-                }
+            if ui.selectable_label(d.tab_search, RichText::new("   Cari Ayat   ").size(15.0)).clicked() {
+                d.tab_search = true;
                 d.picking = false;
             }
-            ui.separator();
-        }
-        ui.horizontal(|ui| {
-            ui.add_enabled_ui(!d.full, |ui| {
-                ui.label("Ayat dari");
-                ui.add(egui::TextEdit::singleline(&mut d.from).desired_width(56.0));
-                ui.label("sampai");
-                ui.add(egui::TextEdit::singleline(&mut d.to).desired_width(56.0));
-            });
-            ui.checkbox(&mut d.full, "Satu surah penuh");
         });
         ui.separator();
-        ui.label(RichText::new("Atau cari ayat (kata Arab / arti Indonesia):").weak());
-        ui.horizontal(|ui| {
-            let edit = ui.add(egui::TextEdit::singleline(&mut d.query).desired_width(330.0).hint_text("mis. sabar, رحمة"));
-            let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button("  Cari  ").clicked() || enter {
-                d.results = search(&d.query);
-                d.searched = true;
-            }
-        });
-        if d.searched {
-            if d.results.is_empty() {
-                ui.label(RichText::new("Tidak ditemukan.").weak());
-            } else {
-                ui.label(RichText::new(format!("{} hasil{} — ketuk untuk memilih:", d.results.len(), if d.results.len() >= 200 { " (maks.)" } else { "" })).weak());
-                egui::ScrollArea::vertical().id_salt("artcraft.quran.results").max_height(190.0).auto_shrink([false, true]).show(ui, |ui| {
-                    let mut pick = None;
-                    for &(si, n) in &d.results {
-                        let s = &surahs[si];
-                        let Some(a) = s.ayat.iter().find(|a| a.n == n) else { continue };
-                        let snip: String = a.id.chars().take(70).collect();
-                        let more = if a.id.chars().count() > 70 { "…" } else { "" };
-                        let sel = d.surah == si && d.from == n.to_string() && d.to == n.to_string() && !d.full;
-                        if ui.selectable_label(sel, format!("QS. {}:{} — {}{}", s.latin, n, snip, more)).clicked() {
-                            pick = Some((si, n));
+        if !d.tab_search {
+            // Pemilih surah di DALAM dialog (popup ComboBox egui tergambar di belakang Modal).
+            ui.horizontal(|ui| {
+                ui.label("Surah:");
+                let cur = &surahs[d.surah];
+                let arrow = if d.picking { "▲" } else { "▼" };
+                let text = format!("{}. {} — {}   {}", cur.nomor, cur.latin, cur.arti, arrow);
+                if ui.add(egui::Button::new(text).min_size(vec2(340.0, 34.0))).clicked() {
+                    d.picking = !d.picking;
+                    d.filter.clear();
+                }
+            });
+            if d.picking {
+                ui.add(egui::TextEdit::singleline(&mut d.filter).desired_width(f32::INFINITY).hint_text("saring: nama atau nomor surah"));
+                let f = d.filter.trim().to_lowercase();
+                let mut chosen = None;
+                egui::ScrollArea::vertical().id_salt("artcraft.quran.surahList").max_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
+                    for (i, s) in surahs.iter().enumerate() {
+                        let text = format!("{}. {} — {} ({} ayat)", s.nomor, s.latin, s.arti, s.ayat.len());
+                        if !f.is_empty() && !text.to_lowercase().contains(&f) {
+                            continue;
+                        }
+                        if ui.selectable_label(i == d.surah, RichText::new(text).size(15.0)).clicked() {
+                            chosen = Some(i);
                         }
                     }
+                });
+                if let Some(i) = chosen {
+                    if i != d.surah {
+                        d.surah = i;
+                        d.from = "1".into();
+                        d.to = surahs[i].ayat.len().to_string();
+                    }
+                    d.picking = false;
+                }
+            }
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(!d.full, |ui| {
+                    ui.label("Ayat dari");
+                    ui.add(egui::TextEdit::singleline(&mut d.from).desired_width(56.0));
+                    ui.label("sampai");
+                    ui.add(egui::TextEdit::singleline(&mut d.to).desired_width(56.0));
+                });
+                ui.checkbox(&mut d.full, "Satu surah penuh");
+            });
+        } else {
+            ui.horizontal(|ui| {
+                let edit = ui.add(egui::TextEdit::singleline(&mut d.query).desired_width(330.0).hint_text("kata Arab / arti Indonesia, mis. sabar, رحمة"));
+                let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if ui.button("  Cari  ").clicked() || enter {
+                    d.results = search(&d.query);
+                    d.searched = true;
+                }
+            });
+            if d.searched {
+                if d.results.is_empty() {
+                    ui.label(RichText::new("Tidak ditemukan.").weak());
+                } else {
+                    ui.label(RichText::new(format!("{} hasil{} — ketuk untuk memilih:", d.results.len(), if d.results.len() >= 200 { " (maks.)" } else { "" })).weak());
+                    // Kata kunci Arab -> tampilkan ayat Arab; kata kunci Latin -> tampilkan terjemah.
+                    let arabic = is_arabic(&d.query);
+                    let mut pick = None;
+                    egui::ScrollArea::vertical().id_salt("artcraft.quran.results").max_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
+                        for &(si, n) in &d.results {
+                            let s = &surahs[si];
+                            let Some(a) = s.ayat.iter().find(|a| a.n == n) else { continue };
+                            let sel = !d.full && d.surah == si && d.from == n.to_string() && d.to == n.to_string();
+                            if ui.selectable_label(sel, RichText::new(format!("QS. {}: {}", s.latin, n)).size(14.0).strong()).clicked() {
+                                pick = Some((si, n));
+                            }
+                            let body = if arabic { &a.ar } else { &a.id };
+                            let lim = if arabic { 160 } else { 110 };
+                            let mut snip: String = body.chars().take(lim).collect();
+                            if body.chars().count() > lim {
+                                snip.push('…');
+                            }
+                            let label = if arabic {
+                                egui::Label::new(RichText::new(snip).size(20.0)).wrap().sense(egui::Sense::click())
+                            } else {
+                                egui::Label::new(RichText::new(snip).size(14.0)).wrap().sense(egui::Sense::click())
+                            };
+                            let resp = if arabic {
+                                ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| ui.add(label)).inner
+                            } else {
+                                ui.add(label)
+                            };
+                            if resp.clicked() {
+                                pick = Some((si, n));
+                            }
+                            ui.add_space(6.0);
+                        }
+                    });
                     if let Some((si, n)) = pick {
                         d.surah = si;
                         d.from = n.to_string();
                         d.to = n.to_string();
                         d.full = false;
                     }
-                });
+                }
             }
+            // Yang akan disisipkan (dari hasil yang dipilih).
+            let cur = &surahs[d.surah];
+            ui.label(RichText::new(format!("Terpilih: QS. {}: {}{}", cur.latin, d.from, if d.to != d.from { format!("-{}", d.to) } else { String::new() })).weak());
         }
         ui.separator();
         ui.horizontal(|ui| {
