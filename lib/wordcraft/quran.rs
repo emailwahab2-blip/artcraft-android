@@ -171,6 +171,8 @@ enum Done {
 
 /// Gambar dialog bila terbuka (dipanggil tiap frame dari overlay).
 pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
+    // Font bawaan Arab dokumen = LPMQ (lib/wordcraft_default_fonts.sh): pasang sejak frame pertama.
+    ensure_font();
     let Some(mut d) = STATE.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
     let surahs = data();
     if surahs.is_empty() {

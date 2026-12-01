@@ -2622,6 +2622,9 @@ bash "$ROOT/lib/wordcraft_doc_tabs.sh" "$SRC" "$APP" "$TITLE"
 # WordCraft Plus: Insert › Al-Qur'an › Sisip Ayat (offline Quran + Kemenag translation, LPMQ font).
 bash "$ROOT/lib/wordcraft_quran.sh" "$SRC" "$APP" "$TITLE"
 
+# WordCraft Plus: default fonts that exist on Android (Noto Serif; Arabic LPMQ Isep Misbah) instead of Aptos.
+bash "$ROOT/lib/wordcraft_default_fonts.sh" "$SRC" "$APP" "$TITLE"
+
 # Unofficial Android port disclaimer in About dialogs.
 bash "$ROOT/lib/about_dialog.sh" "$SRC" "$APP" "$TITLE"
 
