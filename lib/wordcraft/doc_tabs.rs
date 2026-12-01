@@ -32,7 +32,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         return;
     }
     let active = docs.iter().find(|d| d.active).map_or(0, |d| d.id);
-    let last_key = egui::Id::new("artcraft_doc_tabs_last_active");
+    let last_key = egui::Id::unique("artcraft_doc_tabs_last_active");
     let last_active: Option<u64> = ui.ctx().data(|d| d.get_temp(last_key));
     let scroll_active = last_active != Some(active);
     ui.ctx().data_mut(|d| d.insert_temp(last_key, active));

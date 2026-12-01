@@ -474,6 +474,10 @@ if app == "wordcraft":
         "crates/ui-egui/src/window_ui.rs",
         "            shown_document,\n        } = self;",
         "            shown_document,\n            request_ime_hide: _,\n        } = self;",
+    ) or fix(
+        "crates/ui-egui/src/window_ui.rs",
+        "            shown_document,\n            clipboard_published: _,\n        } = self;",
+        "            shown_document,\n            clipboard_published: _,\n            request_ime_hide: _,\n        } = self;",
     ):
         fixed.append("crates/ui-egui/src/window_ui.rs (the keyboard-hide request destructure)")
 
