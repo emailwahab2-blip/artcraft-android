@@ -5,8 +5,8 @@
 # pan (synthesised as MouseWheel by the vendored winit backend) scrolls the pane.
 # Wanted: one finger scrolls the pane (navigation), two fingers reorder slides.
 #
-#  * One finger: while a touch is down (`any_touches`), a drag on a row scrolls the pane
-#    (`scroll_with_delta`) instead of starting a slide drag. A mouse still drags to reorder.
+#  * One finger: on a touch screen the rows sense only clicks, so the ScrollArea's own
+#    drag-to-scroll (with momentum) takes the drag. A mouse still drags to reorder.
 #  * Two fingers: the backend cancels the first finger's touch when the second lands (an
 #    egui `Touch { phase: Cancel }` at the first finger's position); a thumbnail under that
 #    position starts a slide drag. While it lasts, the wheel the pan produces is swallowed
@@ -52,6 +52,16 @@ edits = [
         "    let two_key = egui::Id::new(\"deckcraft_two_finger_reorder\");\n"
         "    let (mut two_active, mut two_moved) = ui.data(|d| d.get_temp::<(bool, bool)>(two_key)).unwrap_or((false, false));\n"
         "    let touch_now = ui.input(|i| i.any_touches());\n"
+        "    // Rows sense only clicks on a touch screen, so the ScrollArea's own drag-to-scroll\n"
+        "    // (with its momentum) takes a one-finger drag. It sticks between frames because egui\n"
+        "    // hit-tests with last frame's senses; a mouse press without a touch turns it off.\n"
+        "    let touch_mode_key = egui::Id::new(\"deckcraft_thumbs_touch_mode\");\n"
+        "    let touch_mode = {\n"
+        "        let was = ui.data(|d| d.get_temp::<bool>(touch_mode_key)).unwrap_or(false);\n"
+        "        let now = if touch_now { true } else if ui.input(|i| i.pointer.primary_pressed()) { false } else { was };\n"
+        "        ui.data_mut(|d| d.insert_temp(touch_mode_key, now));\n"
+        "        now\n"
+        "    };\n"
         "    let (two_start, two_end, two_abort) = ui.input(|i| {\n"
         "        let mut start = None;\n"
         "        let mut end = false;\n"
@@ -69,14 +79,18 @@ edits = [
         "    let two_start = if two_active { None } else { two_start };\n",
     ),
     (
+        "row sense",
+        "        let (row, resp) = ui.allocate_exact_size(vec2(width, th + 16.0), Sense::click_and_drag());\n",
+        "        let (row, resp) = ui.allocate_exact_size(\n"
+        "            vec2(width, th + 16.0),\n"
+        "            if touch_mode { Sense::click() } else { Sense::click_and_drag() },\n"
+        "        );\n",
+    ),
+    (
         "row drag",
         "        if resp.drag_started() {\n            start_slide_drag(app, i);\n        }\n",
-        "        if touch_now {\n"
-        "            // One finger: scroll the pane, as a list does on a phone.\n"
-        "            if resp.dragged() {\n"
-        "                ui.scroll_with_delta(resp.drag_delta());\n"
-        "            }\n"
-        "        } else if resp.drag_started() {\n"
+        "        // One finger on a touch screen scrolls the pane (the ScrollArea's drag), never reorders.\n"
+        "        if !touch_now && !touch_mode && resp.drag_started() {\n"
         "            start_slide_drag(app, i);\n"
         "        }\n"
         "        if let Some(cp) = two_start\n"
