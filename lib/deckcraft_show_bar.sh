@@ -17,7 +17,7 @@ from pathlib import Path
 
 src = Path(sys.argv[1]) / "crates/ui-egui/src/show"
 GAP = 24.0      # jarak antar tombol (asal: 8 / Gap::Tight 2–3)
-WIDTH = 860.0   # lebar maksimum bilah (asal: 520)
+WIDTH = 940.0   # lebar maksimum bilah (asal: 520; +tombol Hapus)
 HEIGHT = 44.0   # tinggi bilah (asal: 34)
 done = []
 
@@ -41,6 +41,20 @@ if ui.exists() and zoom.exists():
         "child.spacing_mut().item_spacing.x = %.1f;\n"
         "        let b = |ui: &mut Ui, s: &str| ui.add(egui::Button::new(egui::RichText::new(s).color(Color32::WHITE).size(16.0)).frame(false).min_size(vec2(36.0, %.1f)));" % (GAP, HEIGHT - 8.0),
         "ui.rs spacing")
+    # Tombol "Hapus" (hapus semua coretan pena di slide ini, = tombol E) tepat sesudah tombol pena.
+    sub(ui,
+        """        if b(&mut child, if show.pen { "✏ on" } else { "✏" }).clicked() {
+            show.set_pen(!show.pen);
+        }
+""",
+        """        if b(&mut child, if show.pen { "✏ on" } else { "✏" }).clicked() {
+            show.set_pen(!show.pen);
+        }
+        if b(&mut child, "Hapus").clicked() {
+            show.strokes.clear();
+        }
+""",
+        "ui.rs tombol Hapus")
     sub(zoom, "const TOOL_BAR_W: f32 = 520.0;", "const TOOL_BAR_W: f32 = %.1f;" % WIDTH, "zoom.rs width")
     sub(zoom,
         "Rect::from_min_size(pos2(full.min.x + 16.0, full.max.y - 50.0), vec2(w, 34.0))",
