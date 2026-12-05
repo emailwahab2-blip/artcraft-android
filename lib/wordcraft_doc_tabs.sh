@@ -3,7 +3,7 @@
 # - windows.rs: di Android matikan mode "jendela native per dokumen" (Android cuma satu
 #   jendela) -> mode satu-jendela seperti app web: dokumen bergantian di jendela yang sama.
 # - doc_tabs.rs (lib/wordcraft/) disalin ke crates/ui-egui/src, didaftarkan di lib.rs,
-#   dan dipanggil di app/frame.rs tepat setelah title bar.
+#   dan dipanggil di app/frame.rs SEBELUM title bar (baris paling atas, + tombol – dan ×).
 # Usage: wordcraft_doc_tabs.sh <source-dir> <app> <title>
 set -euo pipefail
 
@@ -39,15 +39,20 @@ old = ("                chrome::title_bar(self, ui);\n"
        "                    return;\n"
        "                }\n"
        "                ribbon::show(self, ui);\n")
-new = ("                chrome::title_bar(self, ui);\n"
+new = ("                crate::doc_tabs::show(self, ui);\n"
        "                if moved(self) {\n"
        "                    return;\n"
        "                }\n"
-       "                crate::doc_tabs::show(self, ui);\n"
+       "                chrome::title_bar(self, ui);\n"
        "                if moved(self) {\n"
        "                    return;\n"
        "                }\n"
        "                ribbon::show(self, ui);\n")
 sub(src / "app/frame.rs", old, new, "panggil bilah tab")
+# Layar tanpa dokumen: bilah tab tetap ada (tombol +, minimize, tutup app).
+sub(src / "app/frame.rs",
+    "            chrome::title_bar(self, ui);\n            ribbon::show(self, ui);\n            chrome::status_bar(self, ui);\n",
+    "            crate::doc_tabs::show(self, ui);\n            chrome::title_bar(self, ui);\n            ribbon::show(self, ui);\n            chrome::status_bar(self, ui);\n",
+    "bilah tab di layar kosong")
 PY
 echo "wordcraft_doc_tabs: bilah tab dokumen dipasang"

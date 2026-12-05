@@ -5661,6 +5661,27 @@ fn finish_activity(app: &AndroidApp) {
     }));
 }
 
+/// Send the app to the background (Activity.moveTaskToBack), like pressing Home: everything
+/// stays open. An app asks for it by setting the egui temp flag `artcraft_move_task_to_back`
+/// (WordCraft Plus's minimize button does); the shell checks it every frame.
+fn move_task_to_back(app: &AndroidApp) {
+    let app_clone = app.clone();
+    app.run_on_java_main_thread(Box::new(move || {
+        // SAFETY: AndroidApp owns the live VM pointer for the lifetime of the activity.
+        let jvm = unsafe { JavaVM::from_raw(app_clone.vm_as_ptr() as *mut _) };
+        let result = jvm.attach_current_thread(|env| -> jni::errors::Result<()> {
+            let activity_raw = app_clone.activity_as_ptr() as jni::sys::jobject;
+            // SAFETY: AndroidApp retains this global Activity reference; as_cast_raw borrows it.
+            let activity = unsafe { env.as_cast_raw::<JObject>(&activity_raw)? };
+            env.call_method(&*activity, jni_str!("moveTaskToBack"), jni_sig!("(Z)Z"), &[JValue::Bool(true)])?;
+            Ok(())
+        });
+        if let Err(error) = result {
+            log::error!("Could not move the task to the back: {error}");
+        }
+    }));
+}
+
 /// Ask the Activity whether the screen is dense enough (>600 dpi) to give the app its own UI scale
 /// instead of the system's. Returns `None` when the answer cannot be read, in which case the caller
 /// leaves the UI scale alone.
@@ -6459,6 +6480,9 @@ impl eframe::App for AndroidShell {{
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {{
 {ctx_store}{intent_logic}{saf_logic_poll}{persist_logic}{staged_logic}        {inner_logic}
 {ime_hide_logic}        self.sync_bar_appearance(ctx);
+        if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("artcraft_move_task_to_back"))).unwrap_or(false) {{
+            move_task_to_back(&self.app);
+        }}
 {interact_cursor_logic}{quit_check}    }}
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {{

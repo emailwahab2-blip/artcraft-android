@@ -19,10 +19,13 @@ WordCraft resmi v0.19.1 dengan tambahan di bawah ini. Namanya hanya berubah di *
 
 - **Masalah asal:** mesin WordCraft sudah bisa membuka banyak dokumen sekaligus, tetapi `Windows.native = cfg!(not(target_arch = "wasm32"))` membuat Android dianggap desktop. Akibatnya setiap dokumen diberi jendela sendiri, padahal Android hanya punya satu jendela.
 - **Perbaikan:** `windows.rs` diubah menjadi `native: cfg!(not(any(target_arch = "wasm32", target_os = "android")))`. Dengan itu Android memakai mode satu jendela seperti versi web, dan dokumen tampil bergantian di jendela yang sama.
-- **Bilah tab:** dipanggil di `app/frame.rs` tepat setelah `chrome::title_bar`. Isinya:
+- **Bilah tab:** baris paling atas jendela, dipanggil di `app/frame.rs` SEBELUM `chrome::title_bar` (juga di layar tanpa dokumen). Latar bilah sedikit lebih gelap dari title bar; tab aktif berwarna sama dengan title bar sehingga menyambung ke bawah. Isinya:
   - satu tab per dokumen: ikon "W", judul, titik biru bila belum disimpan, tombol ×;
   - tombol **+** untuk dokumen baru;
-  - bilah bisa digeser bila tab banyak.
+  - bilah bisa digeser bila tab banyak;
+  - di ujung kanan, tombol jendela ala Word: **–** (minimize) dan **×** (tutup app). Tidak ada maximize karena app Android selalu layar penuh.
+- **Minimize:** kode WordCraft melarang `unsafe` (`unsafe_code = "forbid"`), jadi JNI tidak bisa dipanggil dari `ui-egui`. Tombol – hanya menyalakan flag egui `artcraft_move_task_to_back`; shell Android (`lib/build-common.sh`, fungsi `move_task_to_back`) membacanya tiap frame lalu memanggil `Activity.moveTaskToBack(true)`. App pindah ke latar belakang seperti menekan Home, dan semua dokumen tetap terbuka.
+- **Tutup app:** `WordApp::quit()` (bawaan) menanyai tiap dokumen yang belum disimpan (Simpan / Jangan Simpan / Batal). Bila beres, `quit_requested` menyala dan shell Android mengakhiri Activity (`finish_activity`), sama seperti jalur tombol Back.
 - **Perintah yang dipakai** (semuanya bawaan engine):
   - ganti dokumen: `view.switchWindows {id}`;
   - tutup: `file.close` (menanyakan Simpan bila ada perubahan). Untuk tab yang tidak aktif, tab itu diaktifkan dulu;
