@@ -607,6 +607,13 @@ case "$APP" in
             BUILD_SOURCE="v0.11.0"
         fi
         ;;
+    wordcraft)
+        # WordCraft Plus: tambalan lib/wordcraft_*.sh ditulis utk v0.19.1. v0.20.1 merombak
+        # app/frame.rs & chrome (title_bar jadi modul) -> pola tambalan patah. Kunci sampai diport.
+        if [[ "$BUILD_SOURCE" == "stable" ]]; then
+            BUILD_SOURCE="v0.19.1"
+        fi
+        ;;
 esac
 
 say 3 "Fetching official source for $TITLE..."
