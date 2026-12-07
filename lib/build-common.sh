@@ -2623,6 +2623,9 @@ bash "$ROOT/lib/deckcraft_show_bar.sh" "$SRC" "$APP" "$TITLE"
 # DeckCraft: thumbnail pane gestures swapped — one finger scrolls, two fingers reorder slides.
 bash "$ROOT/lib/deckcraft_thumbs_touch.sh" "$SRC" "$APP" "$TITLE"
 
+# DeckCraft: AutoSave ala WordCraft (sakelar di title bar + simpan otomatis tiap perubahan).
+bash "$ROOT/lib/deckcraft_autosave.sh" "$SRC" "$APP" "$TITLE"
+
 # WordCraft: Word-style document tab strip (several documents in the one Android window).
 bash "$ROOT/lib/wordcraft_doc_tabs.sh" "$SRC" "$APP" "$TITLE"
 
