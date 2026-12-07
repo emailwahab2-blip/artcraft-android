@@ -86,6 +86,7 @@ Fitur ini adalah port dari add-in LibreOffice *Quran For LibreOffice Writer* (Wo
 | `lib/deckcraft_show_bar.sh` | Tombol bilah kontrol slide show (kiri bawah) dilonggarkan: jarak 8 → 24 px, tinggi 34 → 44, lebar maksimum 520 → 860, tombol minimal 36×36. |
 | `lib/deckcraft_thumbs_touch.sh` | Panel thumbnail: **1 jari menggulir** (drag-scroll bawaan ScrollArea + momentum), **2 jari menggeser urutan slide**. Mouse tetap drag untuk mengurutkan. |
 | `lib/deckcraft_show_bar.sh` (lanjutan) | Tombol **Hapus** sesudah tombol pena: `show.strokes.clear()` (= tombol E), lebar bilah 860 → 940. |
+| `lib/deckcraft_autosave.sh` + `lib/deckcraft/artcraft_autosave.rs` | **AutoSave ala WordCraft**: sakelar di title bar (sebelum Quick Access Toolbar). Presentasi .pptx/.deckcraft yang sudah punya file disimpan `file.save` otomatis (≥2,5 dtk sejak simpan terakhir & ≥1,5 dtk sejak input terakhir), dipicu dari `autosave_if_due`. Gagal → mati untuk file itu sampai disimpan manual. Pilihan di `autosave.txt` folder setelan. |
 | `vendor/egui-winit/src/lib.rs` | Tambah `..` di destrukturisasi `PlatformOutput`. egui fork storytold punya field baru `retired_ime_resets`; tanpa ini build gagal dengan E0027. |
 
 ---
