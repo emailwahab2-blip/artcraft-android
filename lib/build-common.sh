@@ -3217,6 +3217,9 @@ pub struct SafState {
     next_id: AtomicU64,
     saves: Mutex<HashMap<u64, Vec<u8>>>,
     mirror: saf::SaveMirror,
+    /// Mod: the staged copies already in the media folder (reopened from Recent) are watched once
+    /// at start-up, so a plain Save of any of them is written back to its original document.
+    seeded: std::sync::atomic::AtomicBool,
 }
 
 pub fn saf_new_state() -> Arc<SafState> {
@@ -3248,7 +3251,16 @@ fn saf_write_and_commit(bridge: &saf::Bridge, path: &str, bytes: &[u8]) -> Resul
 fn saf_pick_open(bridge: &saf::Bridge, state: &SafState) -> Option<String> {
     let id = saf_next_id(state);
     match bridge.pick_blocking(id, None, saf::PICK_TIMEOUT) {
-        Ok(saf::PickAnswer::Paths(paths)) => paths.into_iter().next(),
+        Ok(saf::PickAnswer::Paths(paths)) => {
+            // Mod: DeckCraft's plain Save writes the staged copy straight to disk (engine
+            // file.save, no write hook), so watch it and mirror each save to the opened document,
+            // exactly as WordCraft does.
+            let path = paths.into_iter().next();
+            if let Some(path) = &path {
+                state.mirror.track(id, path);
+            }
+            path
+        }
         Ok(saf::PickAnswer::Cancelled) => None,
         Err(error) => {
             log::error!("Android open picker: {error}");
@@ -3324,6 +3336,18 @@ fn saf_services(bridge: saf::Bridge, state: Arc<SafState>, inbox: SafInbox) -> S
 ''',
         "poll": '''
 fn saf_poll(bridge: &saf::Bridge, state: &SafState, inbox: &SafInbox) {
+    if !state.seeded.swap(true, Ordering::Relaxed) {
+        if let Ok(dir) = bridge.files_dir() {
+            if let Ok(entries) = std::fs::read_dir(dir.join("media")) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.is_file() {
+                        state.mirror.track(0, &path.to_string_lossy());
+                    }
+                }
+            }
+        }
+    }
     for _ in 0..16 {
         let raw = match bridge.poll() {
             Ok(Some(raw)) => raw,
