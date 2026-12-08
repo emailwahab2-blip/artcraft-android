@@ -3958,6 +3958,24 @@ fn install_cadcraft_io() {
             f"        );\n"
         )
 
+    # Mod (fork emailwahab2-blip): WordCraft — Tab ditukar dengan Ctrl+Tab ala Microsoft Word.
+    # Bawaan craft: Tab berpindah fokus antar-kontrol, Ctrl+Tab (text.insertTab) yang menyisipkan
+    # tab. Ditukar di masukan mentah (sesudah modifier Android dicap ke event): Tab/Shift+Tab polos
+    # jadi Ctrl+Tab/Ctrl+Shift+Tab, dan sebaliknya; Alt+Tab tak disentuh.
+    tab_swap_hook = ""
+    if app == "wordcraft":
+        tab_swap_hook = (
+            "        for event in raw.events.iter_mut() {\n"
+            "            if let egui::Event::Key { key: egui::Key::Tab, modifiers, .. } = event {\n"
+            "                if !modifiers.alt && !modifiers.mac_cmd {\n"
+            "                    let mod_held = modifiers.ctrl || modifiers.command;\n"
+            "                    modifiers.ctrl = !mod_held;\n"
+            "                    modifiers.command = !mod_held;\n"
+            "                }\n"
+            "            }\n"
+            "        }\n"
+        )
+
     app_clipboard_init = ""
     if app == "designcraft":
         app_clipboard_init = """        let app_clip_text = app.clone();
@@ -4248,7 +4266,7 @@ impl eframe::App for AndroidShell {{
         apply_android_modifiers(&mut self.modifiers, raw);
 {topbar_modifier_hook}        self.map_android_back(raw);
         self.handle_clipboard_shortcuts(raw);
-{persist_hook}        {inner_hook}
+{persist_hook}{tab_swap_hook}        {inner_hook}
     }}
 {persist_on_exit}}}
 '''
