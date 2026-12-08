@@ -6,6 +6,8 @@ on:
       - '**'
     tags:
       - '**'
+      # Fork emailwahab2-blip: tag rilis APK mod (mod-YYYY-MM-DD) tidak memicu build semua app.
+      - '!mod-*'
     paths-ignore:
       - 'data/contributors/**'
       - '.github/workflows/update-contributors.yml'
