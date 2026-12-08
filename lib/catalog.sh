@@ -14,7 +14,7 @@ resolve_app_catalog() {
         effectcraft) TITLE="EffectCraft" ;;
         designcraft) TITLE="DesignCraft" ;;
         figcraft) TITLE="FigCraft" ;;
-        wordcraft) TITLE="WordCraft" ;;
+        wordcraft) TITLE="WordCraft Plus" ;;
         soundcraft) TITLE="SoundCraft" ;;
         deckcraft) TITLE="DeckCraft" ;;
         cadcraft) TITLE="CADCraft" ;;
@@ -148,6 +148,18 @@ resolve_app_catalog() {
         vectorcraft)
             if [[ "$BUILD_SOURCE" == "stable" ]]; then
                 BUILD_SOURCE="v0.24.1"
+            fi
+            ;;
+        # Mod (fork emailwahab2-blip): kunci ke versi yang tambalan lib/wordcraft_*.sh &
+        # lib/deckcraft_*.sh sudah diuji. Naikkan hanya setelah tambalannya diport.
+        wordcraft)
+            if [[ "$BUILD_SOURCE" == "stable" ]]; then
+                BUILD_SOURCE="v0.20.1"
+            fi
+            ;;
+        deckcraft)
+            if [[ "$BUILD_SOURCE" == "stable" ]]; then
+                BUILD_SOURCE="v0.20.0"
             fi
             ;;
     esac

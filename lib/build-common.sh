@@ -201,6 +201,13 @@ python3 "$ROOT/lib/upstream_patches.py" "$ROOT/$SRC" "$APP" "$TITLE"
 bash "$ROOT/lib/scrolling.sh" "$ROOT/$SRC" "$APP" "$TITLE"
 bash "$ROOT/lib/subcraft.sh" "$ROOT/$SRC" "$APP" "$TITLE"
 bash "$ROOT/lib/topbar_modifiers.sh" "$ROOT/$SRC" "$APP" "$TITLE" "$NO_BUTTONS"
+# Mod (fork emailwahab2-blip): DeckCraft & WordCraft Plus.
+bash "$ROOT/lib/deckcraft_show_bar.sh" "$ROOT/$SRC" "$APP" "$TITLE"
+bash "$ROOT/lib/deckcraft_thumbs_touch.sh" "$ROOT/$SRC" "$APP" "$TITLE"
+bash "$ROOT/lib/deckcraft_autosave.sh" "$ROOT/$SRC" "$APP" "$TITLE"
+bash "$ROOT/lib/wordcraft_doc_tabs.sh" "$ROOT/$SRC" "$APP" "$TITLE"
+bash "$ROOT/lib/wordcraft_quran.sh" "$ROOT/$SRC" "$APP" "$TITLE"
+bash "$ROOT/lib/wordcraft_default_fonts.sh" "$ROOT/$SRC" "$APP" "$TITLE"
 bash "$ROOT/lib/about_dialog.sh" "$ROOT/$SRC" "$APP" "$TITLE"
 bash "$ROOT/lib/fullscreen_toggle.sh" --patch-src "$ROOT/$SRC" "$APP" "$TITLE"
 

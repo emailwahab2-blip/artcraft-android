@@ -9,7 +9,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use egui::{Color32, Id, Painter, Rect, RichText, Stroke, pos2, vec2};
+use egui::{Color32, Id, RichText, vec2};
 use serde_json::{Value, json};
 
 use crate::WordApp;
@@ -324,7 +324,6 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         });
         done
     });
-    crate::dialogs::release_keyboard(app, ctx);
     let should_close = resp.should_close();
     let mut done = resp.inner;
     if done.is_none() && should_close {
@@ -336,7 +335,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         }
         Some(Done::Cancel) => {
             *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(d);
-            app.canvas.want_focus = true;
+            app.canvas.focus_page(ctx);
         }
         Some(Done::Insert) => {
             let s = &surahs[d.surah];
@@ -364,7 +363,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
                     app.status(format!("Disisipkan: QS. {}: {}{}", s.latin, a, if b > a { format!("-{b}") } else { String::new() }));
                     d.msg = None;
                     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(d);
-                    app.canvas.want_focus = true;
+                    app.canvas.focus_page(ctx);
                 }
             }
         }
@@ -484,27 +483,4 @@ fn insert(app: &mut WordApp, s: &Surah, a: u32, b: u32, ar: bool, tr: bool, reff
     let r = prepare(app).and_then(|_| app.run("insert.textFromFile", json!({"path": path.to_string_lossy()})));
     let _ = std::fs::remove_file(&path);
     r.map(|_| ())
-}
-
-// ------------------------------------------------------------------ ikon
-
-/// Ikon ribbon "Al-Qur'an": mushaf terbuka hijau dengan bintang emas.
-pub(crate) fn paint_icon(p: &Painter, r: Rect, c: Color32, _accent: Color32) {
-    let s = r.width() / 24.0;
-    let at = |x: f32, y: f32| pos2(r.min.x + x * s, r.min.y + y * s);
-    let green = Color32::from_rgb(0x2E, 0x8B, 0x57);
-    let gold = Color32::from_rgb(0xD4, 0xA0, 0x17);
-    let stroke = Stroke::new(1.25 * s.max(0.6), c);
-    // Dua halaman.
-    let left = vec![at(2.0, 6.0), at(11.5, 7.5), at(11.5, 21.0), at(2.0, 19.5)];
-    let right = vec![at(12.5, 7.5), at(22.0, 6.0), at(22.0, 19.5), at(12.5, 21.0)];
-    p.add(egui::Shape::convex_polygon(left, green.linear_multiply(0.22), stroke));
-    p.add(egui::Shape::convex_polygon(right, green.linear_multiply(0.22), stroke));
-    // Baris teks.
-    for y in [11.0, 14.0, 17.0] {
-        p.line_segment([at(4.0, y), at(9.8, y + 0.4)], Stroke::new(1.0 * s.max(0.6), green));
-        p.line_segment([at(14.2, y + 0.4), at(20.0, y)], Stroke::new(1.0 * s.max(0.6), green));
-    }
-    // Bintang/kubah kecil di atas.
-    p.circle_filled(at(12.0, 3.6), 2.2 * s, gold);
 }

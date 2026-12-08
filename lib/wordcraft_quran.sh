@@ -2,7 +2,9 @@
 # WordCraft Plus: fitur "Sisip Ayat Al-Qur'an" (port WonderQuranLO/AlatkuCraft) + nama tampilan
 # "WordCraft Plus" di dalam app (label launcher diatur lewat TITLE di build-common.sh).
 # - lib/wordcraft/quran.rs + quran_data/ (quran_kemenag.json, lpmq.ttf) -> crates/ui-egui/src
-# - tombol "Sisip Ayat" (grup Al-Qur'an) di awal tab Insert -> perintah ui.quran -> dialog
+# - tombol "Sisip Ayat" (grup Al-Qur'an) di awal tab Insert -> quran::open -> dialog (overlay)
+# - ikon SVG lib/wordcraft/quran.svg didaftarkan di set ikon app ("artcraftQuran")
+# Ditulis untuk WordCraft v0.20.1 (dikunci di lib/catalog.sh).
 # Usage: wordcraft_quran.sh <source-dir> <app> <title>
 set -euo pipefail
 
@@ -15,6 +17,7 @@ UI="$SRC/crates/ui-egui"
 mkdir -p "$UI/src/quran_data"
 cp "$HERE/wordcraft/quran.rs" "$UI/src/quran.rs"
 cp "$HERE/wordcraft/quran_data/quran_kemenag.json" "$HERE/wordcraft/quran_data/lpmq.ttf" "$UI/src/quran_data/"
+cp "$HERE/wordcraft/quran.svg" "$UI/icons/artcraftQuran.svg"
 
 python3 - "$UI" <<'PY'
 import sys
@@ -32,26 +35,32 @@ def sub(path, old, new, tag):
     path.write_text(s.replace(old, new, 1))
     print(f"  {tag}: OK")
 
-sub(ui / "Cargo.toml", "wordcraft-fonts = { workspace = true }\n",
-    "wordcraft-fonts = { workspace = true }\ncraft-zip = { workspace = true }\n", "dependensi craft-zip")
+cargo = (ui / "Cargo.toml").read_text()
+if "craft-zip" not in cargo:
+    sub(ui / "Cargo.toml", "wordcraft-fonts = { workspace = true }\n",
+        "wordcraft-fonts = { workspace = true }\ncraft-zip = { workspace = true }\n", "dependensi craft-zip")
+else:
+    print("  dependensi craft-zip: sudah ada di upstream")
 sub(src / "lib.rs", "pub mod documents;\n", "pub mod documents;\npub mod quran;\n", "modul quran")
-sub(src / "app/commands.rs", '            "ui.tab" => {\n',
-    '            "ui.quran" => {\n                crate::quran::open(self);\n                Value::Null\n            }\n            "ui.tab" => {\n',
-    "perintah ui.quran")
-sub(src / "app/frame.rs", "        colors::show(self, ctx);\n",
-    "        colors::show(self, ctx);\n        crate::quran::show(self, ctx);\n", "dialog di overlay")
-sub(src / "icons.rs", "    // Fallback: a rounded tile with the first letter.\n",
-    '    if name == "quran" {\n        crate::quran::paint_icon(p, r, c, accent);\n        return;\n    }\n'
-    "    // Fallback: a rounded tile with the first letter.\n", "ikon quran")
-sub(src / "ribbon/insert.rs", "pub(super) fn insert(app: &mut WordApp, ui: &mut Ui) {\n",
-    "pub(super) fn insert(app: &mut WordApp, ui: &mut Ui) {\n"
-    "    group(ui, \"Al-Qur'an\", None, app, |ui, app| {\n"
-    "        big(ui, app, \"quran\", \"Sisip Ayat\", \"ui.quran\", json!({}), false);\n"
+sub(src / "app/frame.rs", "        crate::font_download::tick(self);\n",
+    "        crate::font_download::tick(self);\n        crate::quran::show(self, ctx);\n", "dialog di overlay")
+sub(src / "icons.rs", '    ("symbol", include_bytes!("../icons/symbol.svg")),\n',
+    '    ("symbol", include_bytes!("../icons/symbol.svg")),\n    ("artcraftQuran", include_bytes!("../icons/artcraftQuran.svg")),\n', "ikon quran")
+sub(src / "ribbon/insert.rs", "pub(super) fn insert(row: &mut RibbonRow<'_>, app: &mut WordApp) {\n",
+    "pub(super) fn insert(row: &mut RibbonRow<'_>, app: &mut WordApp) {\n"
+    "    row.group(RibbonGroup::new(\"artcraftQuran\", \"Al-Qur'an\", IconId::new(\"artcraftQuran\").into()), |ui| {\n"
+    "        if Button::new(\"Sisip Ayat\")\n"
+    "            .icon(IconId::new(\"artcraftQuran\"))\n"
+    "            .tooltip(\"Sisip Ayat Al-Qur'an\")\n"
+    "            .arrangement(Arrangement::Stacked)\n"
+    "            .show(ui)\n"
+    "            .clicked()\n"
+    "        {\n"
+    "            crate::quran::open(app);\n"
+    "        }\n"
     "    });\n", "tombol ribbon")
 # Nama tampilan.
-sub(src / "chrome.rs", '                "WordCraft".to_string()\n', '                "WordCraft Plus".to_string()\n', "judul title bar tanpa dokumen")
-sub(src / "windows.rs", 'format!("{name}{} - WordCraft", ', 'format!("{name}{} - WordCraft Plus", ', "judul jendela")
-sub(src / "dialogs/dispatch.rs", 'ui.label(egui::RichText::new(tl!("WordCraft")).font(semibold(22.0)));',
-    'ui.label(egui::RichText::new("WordCraft Plus").font(semibold(22.0)));', "judul Tentang")
+sub(src / "chrome/title_bar.rs", '        Title::new("WordCraft")\n', '        Title::new("WordCraft Plus")\n', "judul title bar tanpa dokumen")
+sub(src / "credits.rs", '                tl!("WordCraft").to_string(),\n', '                "WordCraft Plus".to_string(),\n', "judul Tentang")
 PY
 echo "wordcraft_quran: Sisip Ayat Al-Qur'an + nama WordCraft Plus dipasang"

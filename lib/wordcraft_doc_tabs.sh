@@ -2,8 +2,9 @@
 # WordCraft: bilah tab dokumen ala Microsoft Word (multi-dokumen dalam satu jendela).
 # - windows.rs: di Android matikan mode "jendela native per dokumen" (Android cuma satu
 #   jendela) -> mode satu-jendela seperti app web: dokumen bergantian di jendela yang sama.
-# - doc_tabs.rs (lib/wordcraft/) disalin ke crates/ui-egui/src, didaftarkan di lib.rs,
-#   dan dipanggil di app/frame.rs SEBELUM title bar (baris paling atas, + tombol – dan ×).
+# - doc_tabs.rs (lib/wordcraft/) disalin ke crates/ui-egui/src, didaftarkan di lib.rs, dan
+#   dipanggil di awal paint_window (app/frame.rs): pita paling atas, AppShell di bawahnya.
+# Ditulis untuk WordCraft v0.20.1 (dikunci di lib/catalog.sh).
 # Usage: wordcraft_doc_tabs.sh <source-dir> <app> <title>
 set -euo pipefail
 
@@ -34,25 +35,16 @@ sub(src / "windows.rs",
     'native: cfg!(not(any(target_arch = "wasm32", target_os = "android"))),',
     "mode satu-jendela di Android")
 sub(src / "lib.rs", "pub mod documents;\n", "pub mod documents;\npub mod doc_tabs;\n", "modul doc_tabs")
-old = ("                chrome::title_bar(self, ui);\n"
-       "                if moved(self) {\n"
-       "                    return;\n"
-       "                }\n"
-       "                ribbon::show(self, ui);\n")
-new = ("                crate::doc_tabs::show(self, ui);\n"
-       "                if moved(self) {\n"
-       "                    return;\n"
-       "                }\n"
-       "                chrome::title_bar(self, ui);\n"
-       "                if moved(self) {\n"
-       "                    return;\n"
-       "                }\n"
-       "                ribbon::show(self, ui);\n")
-sub(src / "app/frame.rs", old, new, "panggil bilah tab")
-# Layar tanpa dokumen: bilah tab tetap ada (tombol +, minimize, tutup app).
+# v0.20: jendela ditata craft AppShell. Bilah tab digambar dulu di pita teratas, lalu
+# AppShell (title bar, ribbon, dokumen, status bar) ditampilkan di sisa ruangnya (show_at).
 sub(src / "app/frame.rs",
-    "            chrome::title_bar(self, ui);\n            ribbon::show(self, ui);\n            chrome::status_bar(self, ui);\n",
-    "            crate::doc_tabs::show(self, ui);\n            chrome::title_bar(self, ui);\n            ribbon::show(self, ui);\n            chrome::status_bar(self, ui);\n",
-    "bilah tab di layar kosong")
+    "    pub(super) fn paint_window(&mut self, ui: &mut egui::Ui) -> ShellRegions {\n",
+    "    pub(super) fn paint_window(&mut self, ui: &mut egui::Ui) -> ShellRegions {\n"
+    "        let artcraft_room = crate::doc_tabs::show(self, ui);\n",
+    "gambar bilah tab")
+sub(src / "app/frame.rs",
+    "        let out = shell.show(ui, self);\n",
+    "        let out = shell.show_at(ui, artcraft_room, self);\n",
+    "jendela di bawah bilah tab")
 PY
 echo "wordcraft_doc_tabs: bilah tab dokumen dipasang"
