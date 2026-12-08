@@ -208,6 +208,7 @@ bash "$ROOT/lib/deckcraft_autosave.sh" "$ROOT/$SRC" "$APP" "$TITLE"
 bash "$ROOT/lib/wordcraft_doc_tabs.sh" "$ROOT/$SRC" "$APP" "$TITLE"
 bash "$ROOT/lib/wordcraft_quran.sh" "$ROOT/$SRC" "$APP" "$TITLE"
 bash "$ROOT/lib/wordcraft_default_fonts.sh" "$ROOT/$SRC" "$APP" "$TITLE"
+bash "$ROOT/lib/wordcraft_ribbon_peek.sh" "$ROOT/$SRC" "$APP" "$TITLE"
 bash "$ROOT/lib/about_dialog.sh" "$ROOT/$SRC" "$APP" "$TITLE"
 bash "$ROOT/lib/fullscreen_toggle.sh" --patch-src "$ROOT/$SRC" "$APP" "$TITLE"
 
