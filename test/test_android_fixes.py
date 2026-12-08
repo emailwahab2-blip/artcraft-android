@@ -181,6 +181,103 @@ class TestAppCrashes(unittest.TestCase):
         self.assertIn("RFD_SAF_SETUP", dc_section)
         self.assertIn("RFD_SAF_POLL", dc_section)
 
+    def test_wordcraft_host_files_reach_the_system_picker(self):
+        """WordCraft 0.20 picks through `host.files()`; the default host answers every pick cancelled (#237)."""
+        text = (ROOT / "lib" / "launcher_generator.py").read_text()
+        wc_section = text.split('    "wordcraft": {\n        "activity"', 1)[1].split('    "effectcraft": {', 1)[0]
+        # The recipe an older tree (no `WordApp::with_host`) gets is unchanged: no host code in it.
+        self.assertNotIn("craft::host", wc_section)
+        self.assertIn("RFD_SAF_SETUP", wc_section)
+        host = text.split("WORDCRAFT_HOST_FILES = '''", 1)[1].split("'''", 1)[0]
+        self.assertIn("impl craft::host::Files for AndroidFiles {", host)
+        self.assertIn(".files(Arc::new(AndroidFiles { bridge, state }))", host)
+        # WordCraft's pick ids never meet rfd's (rfd::artcraft_saf counts from 1).
+        self.assertIn("const SAF_HOST_PICKS: u64 = 1 << 48;", host)
+        self.assertIn("let id = SAF_HOST_PICKS + saf_next_id(&self.state);", host)
+        poll = text.split("WORDCRAFT_HOST_FILES_POLL = '''", 1)[1].split("'''", 1)[0]
+        # The picker's answers are taken off its queue and handed to the pick that asked...
+        self.assertIn("bridge.poll()", poll)
+        self.assertIn("saf_lock(&state.answers).insert(id, picked);", poll)
+        self.assertIn("craft::host::Picked::Saved {", poll)
+        # ...an rfd dialog started by RFD_SAF_SETUP still gets its answer...
+        self.assertIn("if id < SAF_HOST_PICKS {", poll)
+        self.assertIn("rfd::artcraft_saf::deliver(id,", poll)
+        # ...a forgotten pick's late answer is dropped before anything is tracked...
+        forgotten = "let Some(pick) = saf_lock(&state.picks).remove(&id) else { continue };"
+        self.assertIn(forgotten, poll)
+        host_part = poll.split(forgotten, 1)[1]
+        self.assertIn("state.mirror.track(id, path);", host_part)
+        # ...and a single-file Open keeps only the first of the picker's paths.
+        self.assertLess(host_part.index("paths.truncate(1);"), host_part.index("state.mirror.track(id, path);"))
+        # The host, its fields and its poll are added only where the source lets the launcher replace the host.
+        guard = text.split('if app == "wordcraft" and re.search(r"pub fn with_host\\b", ui_text):', 1)[1].split("\n\n", 1)[0]
+        self.assertIn("WORDCRAFT_HOST_FILES_FIELDS", guard)
+        self.assertIn("+ WORDCRAFT_HOST_FILES\n", guard)
+        self.assertIn('_wordcraft["poll"] = WORDCRAFT_HOST_FILES_POLL', guard)
+        self.assertIn("inner = inner.with_host(saf_host(saf_bridge.clone_ref(), std::sync::Arc::clone(&saf_state)));", guard)
+
+    def test_wordcraft_applies_its_theme_language_and_settings(self):
+        """WordCraft's Interface theme and language reach the craft runtime, as on the desktop (#247)."""
+        text = (ROOT / "lib" / "launcher_generator.py").read_text()
+        # Only a tree with every entry point the launcher calls gets the new code; any other keeps
+        # the recipe it had.
+        gate = text.split("wordcraft_settings = (\n", 1)[1].split("\n)\n", 1)[0]
+        self.assertIn('app == "wordcraft"', gate)
+        for entry in ("with_host", "with_settings", "frame_input", "legacy_ui_json_slots", "lang_from_tag"):
+            self.assertIn(f'r"pub fn {entry}\\b"', gate)
+        self.assertIn("r'\"WORDCRAFT_LANGUAGE\"'", gate)
+        # Every frame starts with WordCraft's input, which carries the theme and binds the language.
+        frame = text.split("    if wordcraft_settings:\n        inner_hook = ", 1)[1].split("\n    # The Android back button", 1)[0]
+        self.assertIn('"self.before_input(ctx, raw);"', frame)
+        self.assertIn("craft::ui::shell::embed::before_input(ctx, |out| {", frame)
+        self.assertIn("let input = self.inner.frame_input(out);", frame)
+        # Android's light/dark mode reaches the runtime as the desktop's integration reports it...
+        self.assertIn("raw.events.extend(raw.system_theme.map(egui::Event::SystemTheme));", frame)
+        # ...and egui (so the system bars) follows the theme the runtime draws.
+        self.assertIn("craft::theme::ModeChoice::Dark => egui::Theme::Dark,", frame)
+        self.assertIn("ctx.set_theme(drawn);", frame)
+        # The settings live in WordCraft's own store, where the desktop keeps them, and a launcher's
+        # old ui.json is imported once rather than overwritten.
+        settings = text.split("WORDCRAFT_SETTINGS = '''", 1)[1].split("'''", 1)[0]
+        self.assertIn("wordcraft_control_key::settings_dir()", settings)
+        self.assertIn("OpenOptions::new(Location::Dir(dir)).legacy(legacy)", settings)
+        self.assertIn("for folder in launcher_dir.iter().chain(std::iter::once(&dir))", settings)
+        self.assertIn('LegacyFile { paths: vec![folder.join("ui.json")], parse: legacy_ui_json_slots }', settings)
+        self.assertIn('std::env::set_var("WORDCRAFT_LANGUAGE", tag);', settings)
+        self.assertIn('jni_str!("android/os/LocaleList")', settings)
+        # Saving goes through the store, and says whether it reached the disk.
+        self.assertIn("WORDCRAFT_SETTINGS_FROM_FILE.store(report.source == Source::File,", settings)
+        saver = settings.split("fn save_wordcraft_settings(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("store.set(prefs);", saver)
+        self.assertIn("if store.is_read_only() {\n        return false;", saver)
+        self.assertIn("match store.flush() {\n        Ok(()) => true,", saver)
+        host =text.split("WORDCRAFT_SETTINGS_HOST = '''", 1)[1].split("'''", 1)[0]
+        self.assertIn(".settings(Arc::new(settings.clone()))", host)
+        self.assertIn(".lang(lang.craft_lang())", host)
+        self.assertNotIn("Lang::EN", host)
+        applied = text.split("if wordcraft_settings:\n    _wordcraft = SAF_RECIPES", 1)[1].split("\n\n", 1)[0]
+        self.assertIn(".with_settings(word_settings);", applied)
+        persist = text.split('if wordcraft_settings:\n    PERSIST_RECIPES["wordcraft"] = {', 1)[1].split("\n\n", 1)[0]
+        self.assertNotIn('"ui.json"', persist)
+        self.assertIn("let _ = save_wordcraft_settings(inner.prefs());", persist)
+        self.assertIn('del UI_SCALE_BOOTSTRAP["wordcraft"]', persist)
+        # Any size saved before #247 (chosen while it had no effect) goes back to Auto, once, and
+        # the marker is written only after that reset is saved.
+        self.assertIn("let before_247 = !WORDCRAFT_SETTINGS_FROM_FILE.load(", persist)
+        self.assertIn("if before_247 && inner.ui.interface_size != @UI@::theme::InterfaceSize::AUTO {", persist)
+        self.assertNotIn("Some(150)", persist)
+        reset = persist.index("saved = save_wordcraft_settings(inner.prefs());")
+        marker = persist.index('if saved {\n            persist_write(dir, "wordcraft_interface_size", b"auto");')
+        self.assertLess(reset, marker)
+        # The density probe's only caller was the bootstrap, so it is left out with it.
+        self.assertIn('platform.index("fn device_is_high_density(", _start)', text)
+        self.assertIn('persist_env_call += "    wordcraft_system_language(&android_app);\\n"', text)
+        self.assertIn('"settings"] }\\n\'', text.split("    if wordcraft_settings:\n        # `craft::settings`", 1)[1].split("\n\n", 1)[0])
+        # The runtime starts from the system's real mode and the saved language's fonts.
+        install = text.split("    if wordcraft_settings:\n        # The system reader starts", 1)[1].split("    theme_line = (", 1)[0]
+        self.assertIn('"system.report_theme(if dark_mode {",', install)
+        self.assertIn('"&wordcraft_ui_egui::ui_fonts(wordcraft_lang()),",', install)
+
     def test_coiman_defaults_home_and_prefix(self):
         text = (ROOT / "adapters" / "coimanide" / "shim" / "termux_shim.c").read_text()
         # The C string literal escapes the quotes: "... export HOME=\"${HOME:-%s}\"\n".
