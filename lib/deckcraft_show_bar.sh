@@ -16,8 +16,8 @@ import sys
 from pathlib import Path
 
 src = Path(sys.argv[1]) / "crates/ui-egui/src/show"
-GAP = 24.0      # jarak antar tombol (asal: 8 / Gap::Tight 2–3)
-WIDTH = 940.0   # lebar maksimum bilah (asal: 520; +tombol Hapus)
+GAP = 16.0      # jarak antar tombol (asal: 8 / Gap::Tight 2–3; 24 terlalu longgar)
+WIDTH = 870.0   # lebar maksimum bilah (asal: 520; +tombol Hapus)
 HEIGHT = 44.0   # tinggi bilah (asal: 34)
 done = []
 
@@ -55,6 +55,35 @@ if ui.exists() and zoom.exists():
         }
 """,
         "ui.rs tombol Hapus")
+    # Tombol ☰ transparan di kiri bawah saat bilah tersembunyi: jari tak bisa "menyorot" seperti
+    # stylus, jadi ketukan/tekanan di area bilah membangunkan bilah (dan menjaganya tetap tampil
+    # selama dipakai). Ketukan di area itu memang tak memajukan slide (reading_bar_hit).
+    sub(ui,
+        """    let Fr { ctx, doc, now, full, .. } = *f;
+    // Reading view bar / on-screen controls.
+""",
+        """    let Fr { ctx, doc, now, full, .. } = *f;
+    // ArtcraftAndroid: tombol ☰ transparan pembangun bilah kontrol (layar sentuh).
+    if !show.reading && !show.grid {
+        let area = tool_bar_rect(full);
+        let touched = ctx.input(|i| (i.pointer.any_pressed() || i.pointer.any_down()) && i.pointer.interact_pos().is_some_and(|p| area.expand(8.0).contains(p)));
+        if touched {
+            show.last_move = now;
+        }
+        if !show.pointer_awake(now) && !show.zoom_arm {
+            let r = Rect::from_min_size(area.min, vec2(area.height(), area.height()));
+            painter.rect_filled(r, CornerRadius::same(10), Color32::from_black_alpha(45));
+            let line = egui::Stroke::new(2.5, Color32::from_white_alpha(150));
+            let c = r.center();
+            for dy in [-7.0, 0.0, 7.0] {
+                painter.line_segment([pos2(c.x - 9.0, c.y + dy), pos2(c.x + 9.0, c.y + dy)], line);
+            }
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        }
+    }
+    // Reading view bar / on-screen controls.
+""",
+        "ui.rs tombol ☰")
     sub(zoom, "const TOOL_BAR_W: f32 = 520.0;", "const TOOL_BAR_W: f32 = %.1f;" % WIDTH, "zoom.rs width")
     sub(zoom,
         "Rect::from_min_size(pos2(full.min.x + 16.0, full.max.y - 50.0), vec2(w, 34.0))",
