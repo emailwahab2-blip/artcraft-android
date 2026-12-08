@@ -179,6 +179,10 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> Rect {
                         let galley = one_line(ui, &title, font.clone(), color, text_right - left);
                         let y = tab.center().y - galley.size().y / 2.0;
                         p.galley(pos2(left, y), galley, color);
+                        // Label untuk TalkBack & server MCP (ui_elements): nama tab dan tombol tutupnya.
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title.as_str()));
+                        let close_label = format!("Tutup {title}");
+                        close_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, close_label.as_str()));
 
                         if d.active && scroll_active {
                             resp.scroll_to_me(None);
@@ -199,6 +203,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> Rect {
                     let c = r.center();
                     ui.painter().line_segment([c + vec2(-6.0, 0.0), c + vec2(6.0, 0.0)], s);
                     ui.painter().line_segment([c + vec2(0.0, -6.0), c + vec2(0.0, 6.0)], s);
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Dokumen baru"));
                     if resp.clicked() {
                         action = Some(Action::New);
                     }
@@ -237,6 +242,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> Rect {
 /// Tombol jendela ala Word (Windows): kotak setinggi bilah; × memerah saat disentuh/ditekan.
 fn caption_button(ui: &mut Ui, rect: Rect, id: &str, close: bool, pal: &Palette) -> bool {
     let r = ui.interact(rect, egui::Id::new(id), Sense::click());
+    let label = if close { "Tutup aplikasi" } else { "Minimize" };
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let down = r.is_pointer_button_down_on() && r.contains_pointer();
     let hot = down || r.hovered();
     let p = ui.painter();

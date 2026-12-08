@@ -35,12 +35,14 @@ def sub(path, old, new, tag):
     path.write_text(s.replace(old, new, 1))
     print(f"  {tag}: OK")
 
+# Hanya bagian [dependencies]: di v0.20.1 craft-zip cuma ada di [dev-dependencies] (khusus uji).
 cargo = (ui / "Cargo.toml").read_text()
-if "craft-zip" not in cargo:
+deps = cargo.split("[dependencies]", 1)[1].split("\n[", 1)[0]
+if "craft-zip" not in deps:
     sub(ui / "Cargo.toml", "wordcraft-fonts = { workspace = true }\n",
         "wordcraft-fonts = { workspace = true }\ncraft-zip = { workspace = true }\n", "dependensi craft-zip")
 else:
-    print("  dependensi craft-zip: sudah ada di upstream")
+    print("  dependensi craft-zip: sudah ada di [dependencies]")
 sub(src / "lib.rs", "pub mod documents;\n", "pub mod documents;\npub mod quran;\n", "modul quran")
 sub(src / "app/frame.rs", "        crate::font_download::tick(self);\n",
     "        crate::font_download::tick(self);\n        crate::quran::show(self, ctx);\n", "dialog di overlay")
