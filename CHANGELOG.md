@@ -1,5 +1,81 @@
 # Changelog
 
+## v0.7.45 — 2026-12-07
+
+**Fixed**: Backported scrollable context menu behavior for `craft::ui` apps (restored standard vertical scrollbars instead of hover-only scroll strips and enabled touch drag-to-scroll inside popup menus)
+**Fixed**: Coiman IDE terminal failing with `coiman-*.pty.sh: No such file or directory` due to literal quotes in the generated `pty_script`/`fifo` path
+**Fixed**: Sidebar and panel divider resizing on touchscreens by widening divider grab reach and removing half-bar edge clipping in `craft::ui`
+**Fixed**: Long-press right-click on the canvas with brush/drawing tools in `craft::ui` apps (cancels the pending dab and opens the canvas context/brush menu)
+**Fixed**: Restored Topbar Buttons settings under Preferences > Workspace in PhotoCraft v0.24+
+
+---
+
+## v0.7.4 — 2026-12-06
+
+**Fixed**: PDFCraft settings not persisting across restarts, ignoring Android system light/dark mode, lagging when idle due to eager system-font loading, and missing Cyrillic UI fallback glyphs
+**Fixed**: PDFCraft Search bar (and CADCraft command line) failing to reopen the Android soft keyboard when tapped after dismissing it
+**Fixed**: GridCraft first Save after opening a file opening "Save As" instead of overwriting the opened file
+**Fixed**: `ArtCraftIme.wake()` failing JNI native method lookup (`No implementation found`) across apps
+**Fixed**: WordCraft updated to v0.20.1 (`craft::ui` + `rfd`) with responsive narrow-window Export/Backstage layout, hidden desktop-only file browser button, and DeX window `X` close-button save confirmation prompt
+**Fixed**: DeckCraft not discovering Android system and user fonts
+**Fixed**: EffectCraft Effects and Animation Presets not applying on touchscreens (tapping an already-selected row now applies it)
+**Fixed**: Removed desktop window decorations (close, minimize, maximize/restore buttons and their reserved space) in PDFCraft and Ferrite
+
+---
+
+## v0.7.3 — 2026-12-03
+
+**Added**: Interface scale selector (`File` > `Options` > `Interface size`) in GridCraft
+**Fixed**: Right-click registering as left-click on Android 16 / One UI 8.0 across apps (GridCraft, PhotoCraft, WordCraft, etc.), and right-click / click-and-drag cell selection on Samsung DeX
+**Fixed**: Mouse hover and button clicks (such as `Install` buttons) on ArtCraft Launcher
+**Fixed**: PDFCraft UI being completely unresponsive on Android and Samsung DeX
+**Fixed**: CADCraft mobile UI scaling and overly wide Options dialogs on small screens (also added a `50%` scale preset)
+**Fixed**: PhotoCraft failing to open saved works or images and leaving `0 B` Quick Export / staged SAF files on Android 14+ (also applied the `0 B` SAF copy fallback across all apps)
+**Fixed**: Coiman IDE Python Run console missing keyboard input and shifting output lines horizontally
+
+---
+
+## v0.7.2 — 2026-12-02
+
+**Added**: More virtual buttons (`Undo/Redo/Cut/Copy/Paste/Find/Delete/Space`)
+**Added**: Toggling all virtual buttons with active press highlights and compact icon mode
+**Added**: Scrollable topbar to prevent overlap on smaller screens
+**Added**: Optional fullscreen (immersive mode) toggle. Useful for tablets.
+**Added**: Better font importing across creative apps (under the `File` menu)
+**Added**: Rotating the canvas with your finger in graphics editing apps (enable under `Preferences` > `Enhanced Controls` > `Rotate view with trackpad`)
+**Added**: In-app Termux file explorer in Coiman IDE to browse and open Termux folders/files directly without system picker prompts, along with automatic file sync, Git, terminal, language server, and OpenCode support
+**Added**: Multi-file selection when picking files across apps
+**Added**: Per-app categories and search result details in the Android launcher
+**Added**: Kinetic scrolling for the Hand (pan) tool in PDFCraft
+**Added**: Browse folder picker button for the Dictionaries folder in WordCraft
+**Fixed**: Saving 0 B or corrupted files across apps when overwriting documents or committing staged exports
+**Fixed**: SolidCraft crashing when loading designs due to Android thread-local key limits
+**Fixed**: ArtCraft Launcher failing app updates with a signature mismatch error (automatically prompts clean replacement)
+**Fixed**: VectorCraft missing icons (restored VectorCraft v0.24.1 UI)
+**Fixed**: SolidCraft crashing when opening designs
+**Fixed**: LightCraft showing a library lock popup on launch
+**Fixed**: DesignCraft failing with a read-only library error when exporting or saving
+**Fixed**: TraceDraw showing blank white squares on topbar buttons and overlapping floating canvas keys
+**Fixed**: FilmCraft video export failures and mobile interface scaling
+**Fixed**: Coiman IDE slow startup delay, Termux background error notifications, terminal window sizing on mobile, and overlapping virtual modifier keys
+**Fixed**: Coiman pinch-to-zoom accidentally scaling the whole UI on Android (now restricted to the terminal panel)
+**Fixed**: NoteCraft not opening `.one` / `.onetoc2` / `.onepkg` files
+**Fixed**: Opening `.dwg` / `.dwt` files in CADCraft directly from Android file managers like Google Files
+**Fixed**: Crashes on PowerVR GPUs
+**Fixed**: Physical and on-screen keyboard input reliability, duplicate typed characters, and the virtual keyboard closing when switching languages (globe icon)
+**Fixed**: File drag-and-drop between Android apps
+**Fixed**: Overwriting existing files leaving leftover data at the end of saved documents
+**Fixed**: FigCraft Layers panel touch drag-and-drop and Android system/user font scanning
+**Fixed**: PDFCraft Bengali/Indic font fallbacks and Android print dialog options and progress handling
+**Fixed**: WordCraft opening shared files, language pack fonts, AutoSave saving in place, and DOCX export
+**Fixed**: PhotoCraft brush, settings, and canvas cursor persistence, startup stability, and popup/camera preview sizing
+**Fixed**: VectorCraft two-finger rotation and pan, exporting 0B files, preserving brightness settings, and keeping dropdown menus in front of dialogs
+**Fixed**: MaterialCraft two-finger pan in graph editors and stuck touch drag handling
+**Fixed**: App installations failing due to unsigned APKs and improved UI scaling on phones and tablets
+**Changed**: Updated apps and adapters to latest base
+
+---
+
 ## v0.7.0 — 2026-11-21
 
 > **Summary:**  

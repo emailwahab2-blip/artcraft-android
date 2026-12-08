@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 mod system_fonts;
+mod gpu_fallback;
 mod mobile_text_bar;
 mod touch_gestures;
 mod saf;
@@ -215,7 +216,7 @@ impl SafState {
     }
 }
 
-fn saf_poll(bridge: &saf::Bridge, state: &SafState) {
+fn saf_poll(bridge: &saf::Bridge, state: &SafState) -> bool {
     for _ in 0..16 {
         let raw = match bridge.poll() {
             Ok(Some(raw)) => raw,
@@ -243,7 +244,7 @@ fn saf_poll(bridge: &saf::Bridge, state: &SafState) {
         }
         rfd::artcraft_saf::deliver(id, paths);
     }
-    state.mirror.sync(bridge);
+    state.mirror.sync(bridge)
 }
 
 fn install_saf_launcher(bridge: saf::Bridge, state: Arc<SafState>) {
@@ -364,7 +365,9 @@ impl Drop for AniCraftAndroidApp {
 
 impl EframeApp for AniCraftAndroidApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        saf_poll(&self.bridge, &self.state);
+        if saf_poll(&self.bridge, &self.state) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(220));
+        }
         watch_incoming(&self.bridge, ctx);
         drain_incoming(&mut self.inner, &self.bridge, &self.state, &mut self.intent_warmup);
     }
@@ -377,13 +380,34 @@ impl EframeApp for AniCraftAndroidApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        gpu_fallback::mark_ok();
         system_fonts::install_system_fonts(ui.ctx());
         self.inner.ui(ui, frame);
         mobile_text_bar::show_text_bar(ui.ctx());
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        self.state.mirror.sync(&self.bridge);
+        self.state.mirror.flush(&self.bridge);
+    }
+}
+
+
+fn device_is_high_density(app: &AndroidApp) -> Option<bool> {
+    use jni::{jni_sig, jni_str, JavaVM, objects::JObject};
+    let jvm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut _) };
+    let activity_raw = app.activity_as_ptr() as jni::sys::jobject;
+    let result = jvm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+        let activity = unsafe { env.as_cast_raw::<JObject>(&activity_raw)? };
+        Ok(env
+            .call_method(&*activity, jni_str!("isHighDensityDevice"), jni_sig!("()Z"), &[])?
+            .z()?)
+    });
+    match result {
+        Ok(is_dense) => Some(is_dense),
+        Err(error) => {
+            log::warn!("Could not determine screen density: {error}");
+            None
+        }
     }
 }
 
@@ -415,6 +439,7 @@ fn android_main(android_app: AndroidApp) {
     install_persist_env(&android_app);
     install_ffmpeg_env();
     system_fonts::install_font_env(&android_app);
+    let gpu_state_dir = android_app.internal_data_path().or_else(|| android_app.external_data_path()).unwrap_or_else(|| std::path::PathBuf::from("."));
 
     let bridge = saf::Bridge::new(&android_app);
     bridge.request_storage_permission();
@@ -430,10 +455,28 @@ fn android_main(android_app: AndroidApp) {
         ..Default::default()
     };
     native.wgpu_options.surface.desired_maximum_frame_latency = Some(2);
+    let gpu_guard = gpu_fallback::configure_wgpu(&mut native, &gpu_state_dir);
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut native.wgpu_options.wgpu_setup {
-        create.instance_descriptor.backends = eframe::wgpu::Backends::VULKAN | eframe::wgpu::Backends::GL;
         create.instance_descriptor.flags = eframe::wgpu::InstanceFlags::empty();
         create.power_preference = eframe::wgpu::PowerPreference::HighPerformance;
+        create.device_descriptor = std::sync::Arc::new(|adapter: &eframe::wgpu::Adapter| {
+            let supported = adapter.limits();
+            let base = if adapter.get_info().backend == eframe::wgpu::Backend::Gl {
+                eframe::wgpu::Limits::downlevel_webgl2_defaults()
+            } else {
+                eframe::wgpu::Limits::default()
+            };
+            let base = base.or_worse_values_from(&supported);
+            eframe::wgpu::DeviceDescriptor {
+                label: Some("wgpu device"),
+                required_limits: eframe::wgpu::Limits {
+                    max_texture_dimension_2d: supported.max_texture_dimension_2d.min(8192),
+                    max_buffer_size: supported.max_buffer_size,
+                    ..base
+                },
+                ..Default::default()
+            }
+        });
     }
 
     let app_bridge = bridge.clone_ref();
@@ -441,6 +484,9 @@ fn android_main(android_app: AndroidApp) {
         "AniCraft",
         native,
         Box::new(move |cc| {
+            if device_is_high_density(app_bridge.android_app()) == Some(true) {
+                cc.egui_ctx.set_zoom_factor(0.75);
+            }
             let session = anicraft::open_session(None);
             let app = App::new(cc, session, None);
             let _mcp = mcp_http::start_mcp_service(
@@ -461,5 +507,6 @@ fn android_main(android_app: AndroidApp) {
     );
     if let Err(error) = result {
         log::error!("AniCraft Android exited with error: {error}");
+        gpu_guard.record_error();
     }
 }

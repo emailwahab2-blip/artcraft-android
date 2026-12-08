@@ -47,6 +47,68 @@ pub extern "system" fn Java_com_artcraft_ime_ArtCraftIme_wake(
     }
 }
 
+/// Registers `com.artcraft.ime.ArtCraftIme.wake()` via the Activity's
+/// ClassLoader because NativeActivity loads `lib<app>.so` under a different
+/// ClassLoader than the app's DEX classes.
+fn register_ime_natives(env: &mut jni::Env, activity: &JObject) {
+    let loader = match env
+        .call_method(
+            activity,
+            jni::jni_str!("getClassLoader"),
+            jni::jni_sig!("()Ljava/lang/ClassLoader;"),
+            &[],
+        )
+        .and_then(|v| v.l())
+    {
+        Ok(l) => l,
+        Err(err) => {
+            log::warn!("ArtCraftIme register_ime_natives: getClassLoader failed: {err:?}");
+            let _ = env.exception_clear();
+            return;
+        }
+    };
+    let name = match env.new_string("com.artcraft.ime.ArtCraftIme") {
+        Ok(s) => s,
+        Err(_) => {
+            let _ = env.exception_clear();
+            return;
+        }
+    };
+    let cls_obj = match env
+        .call_method(
+            &loader,
+            jni::jni_str!("loadClass"),
+            jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
+            &[jni::objects::JValue::Object(&name)],
+        )
+        .and_then(|v| v.l())
+    {
+        Ok(c) => c,
+        Err(_) => {
+            let _ = env.exception_clear();
+            return;
+        }
+    };
+    let cls = match env.cast_local::<jni::objects::JClass>(cls_obj) {
+        Ok(c) => c,
+        Err(_) => {
+            let _ = env.exception_clear();
+            return;
+        }
+    };
+    let method = unsafe {
+        jni::NativeMethod::from_raw_parts(
+            jni::jni_str!("wake"),
+            jni::jni_str!("()V"),
+            Java_com_artcraft_ime_ArtCraftIme_wake as *mut c_void,
+        )
+    };
+    if let Err(err) = unsafe { env.register_native_methods(&cls, &[method]) } {
+        log::warn!("ArtCraftIme register_ime_natives failed: {err:?}");
+        let _ = env.exception_clear();
+    }
+}
+
 /// An interface for saving application state during [MainEvent::SaveState] events
 ///
 /// This interface is only available temporarily while handling a [MainEvent::SaveState] event.
@@ -124,6 +186,7 @@ impl AndroidApp {
             };
 
             let _ = WAKER.set(app.create_waker());
+            register_ime_natives(env, jni_activity);
 
             {
                 let guard = app.inner.write().unwrap();
@@ -383,14 +446,16 @@ impl AndroidAppInner {
 
     // TODO: move into a trait
     pub fn show_soft_input(&self, show_implicit: bool) {
-        if !LAST_POINTER_WAS_TOUCH.load(std::sync::atomic::Ordering::Relaxed) {
-            let cfg = self.config();
-            if cfg.keyboard() == ndk::configuration::Keyboard::Qwerty
-                && cfg.keys_hidden() == ndk::configuration::KeysHidden::No
-            {
-                return;
-            }
-        }
+        // When a hardware keyboard is active and the user interacted via mouse/trackpad/stylus,
+        // use SHOW_IMPLICIT so Android still binds an InputConnection (allowing Gboard's floating
+        // language/settings bubble to appear) without forcing the full on-screen keyboard open.
+        let hardware_keyboard_pointing =
+            !LAST_POINTER_WAS_TOUCH.load(std::sync::atomic::Ordering::Relaxed) && {
+                let cfg = self.config();
+                cfg.keyboard() == ndk::configuration::Keyboard::Qwerty
+                    && cfg.keys_hidden() == ndk::configuration::KeysHidden::No
+            };
+        let implicit = show_implicit || hardware_keyboard_pointing;
 
         let guard = self.native_activity.mutex.lock().unwrap();
         let na = guard.activity;
@@ -404,10 +469,23 @@ impl AndroidAppInner {
         let res = self
             .jvm
             .attach_current_thread(|env| -> jni::errors::Result<()> {
-                match env.call_method(self.activity.as_ref(), jni::jni_str!("imeShow"), jni::jni_sig!("()V"), &[]) {
+                let activity_method = if implicit {
+                    jni::jni_str!("imeShowImplicit")
+                } else {
+                    jni::jni_str!("imeShow")
+                };
+                match env.call_method(self.activity.as_ref(), activity_method, jni::jni_sig!("()V"), &[]) {
                     Ok(_) => return Ok(()),
                     Err(_) => {
                         let _ = env.exception_clear();
+                    }
+                }
+                if implicit {
+                    match env.call_method(self.activity.as_ref(), jni::jni_str!("imeShow"), jni::jni_sig!("()V"), &[]) {
+                        Ok(_) => return Ok(()),
+                        Err(_) => {
+                            let _ = env.exception_clear();
+                        }
                     }
                 }
 
@@ -418,7 +496,7 @@ impl AndroidAppInner {
                 let im_manager = InputMethodManager::cast_local(env, im_manager)?;
                 let jni_window = activity.get_window(env)?;
                 let view = jni_window.get_decor_view(env)?;
-                let flags = if show_implicit {
+                let flags = if implicit {
                     ndk_sys::ANATIVEACTIVITY_SHOW_SOFT_INPUT_IMPLICIT as i32
                 } else {
                     0

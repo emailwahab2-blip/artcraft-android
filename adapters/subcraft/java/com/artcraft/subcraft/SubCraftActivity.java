@@ -3,6 +3,7 @@ package com.artcraft.subcraft;
 import android.Manifest;
 import android.content.Context;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -30,6 +31,7 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.ActionMode;
 import android.view.DragEvent;
+import android.view.DragAndDropPermissions;
 import android.view.Display;
 import android.view.KeyEvent;
 import android.os.Looper;
@@ -42,6 +44,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.inputmethod.BaseInputConnection;
@@ -155,7 +158,18 @@ public final class SubCraftActivity extends NativeActivity {
         return imeQueue.poll();
     }
 
+    private volatile boolean imeShowImplicitFlag = false;
+
     public void imeShow() {
+        imeShowWithFlags(false);
+    }
+
+    public void imeShowImplicit() {
+        imeShowWithFlags(true);
+    }
+
+    private void imeShowWithFlags(boolean implicit) {
+        imeShowImplicitFlag = implicit;
         runOnUiThread(() -> {
             try {
                 if (inputView != null) {
@@ -171,7 +185,7 @@ public final class SubCraftActivity extends NativeActivity {
                     }
                     InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
                     if (imm != null) {
-                        imm.showSoftInput(inputView, 0);
+                        imm.showSoftInput(inputView, implicit ? InputMethodManager.SHOW_IMPLICIT : 0);
                     }
                 }
             } catch (Throwable ignored) {}
@@ -301,7 +315,7 @@ public final class SubCraftActivity extends NativeActivity {
 
         @Override
         public boolean onCheckIsTextEditor() {
-            return isFocused() && getVisibility() == View.VISIBLE;
+            return getVisibility() == View.VISIBLE;
         }
 
         @Override
@@ -410,28 +424,66 @@ public final class SubCraftActivity extends NativeActivity {
         public boolean onDrag(View view, DragEvent event) {
             try {
                 switch (event.getAction()) {
-                    case DragEvent.ACTION_DRAG_STARTED:
-                        // Accept only drags that actually carry files; returning false here keeps
-                        // text/other drags free for whatever else wants them.
+                    case DragEvent.ACTION_DRAG_STARTED: {
+                        // Accept drags that declare file-related MIME types. Note that
+                        // event.getClipData() is null during ACTION_DRAG_STARTED on Android,
+                        // so we inspect ClipDescription here and validate URIs on ACTION_DROP.
+                        ClipDescription desc = event.getClipDescription();
+                        if (desc != null && hasFileMimeType(desc)) {
+                            return true;
+                        }
                         return !collectDragUris(event.getClipData()).isEmpty();
+                    }
+                    case DragEvent.ACTION_DRAG_ENTERED:
+                    case DragEvent.ACTION_DRAG_LOCATION:
+                    case DragEvent.ACTION_DRAG_EXITED:
+                    case DragEvent.ACTION_DRAG_ENDED:
+                        // Take the enter as well: the framework keeps a drag with the view that
+                        // accepted the enter and hands the drop to that same view, so declining
+                        // the enter here would swallow the drop before it arrives.
+                        return true;
                     case DragEvent.ACTION_DROP: {
                         List<Uri> uris = collectDragUris(event.getClipData());
                         if (uris.isEmpty()) return false;
-                        // The drag grant is temporary; keep it if the source offered a persistable
-                        // one, then copy on the I/O thread while the drop access still holds.
+                        // Request temporary read access to content:// URIs carried by the drop;
+                        // without this, Android denies ContentResolver access with SecurityException.
+                        DragAndDropPermissions permissions = null;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                            permissions = requestDragAndDropPermissions(event);
+                        }
+                        // Keep a persistable grant if the source offered one, then copy on the I/O
+                        // thread while the drop permission is held.
                         for (Uri uri : uris) persistDroppedPermission(uri);
-                        stageDroppedFiles(uris);
+                        stageDroppedFiles(uris, permissions);
                         return true;
                     }
                     default:
-                        // ENTERED/EXITED/LOCATION/ENDED: default handling is fine; only STARTED
-                        // and DROP outcomes matter to a receiver.
                         return false;
                 }
             } catch (Throwable error) {
                 Log.e(TAG, "Could not handle a dragged file", error);
                 return false;
             }
+        }
+
+        private boolean hasFileMimeType(ClipDescription desc) {
+            int count = desc.getMimeTypeCount();
+            for (int i = 0; i < count; i++) {
+                String mimeType = desc.getMimeType(i);
+                if (mimeType != null && (mimeType.startsWith("application/") ||
+                        mimeType.startsWith("image/") ||
+                        mimeType.startsWith("video/") ||
+                        mimeType.startsWith("audio/") ||
+                        mimeType.startsWith("text/") ||
+                        mimeType.startsWith("font/") ||
+                        mimeType.startsWith("model/") ||
+                        mimeType.startsWith("vnd.android.") ||
+                        "message/rfc822".equals(mimeType) ||
+                        "*/*".equals(mimeType))) {
+                    return true;
+                }
+            }
+            return false;
         }
     };
 
@@ -917,7 +969,8 @@ public final class SubCraftActivity extends NativeActivity {
         applyImmersiveFullscreen();
         Window window = getWindow();
         if (window != null) {
-            window.getDecorView().post(this::applyImmersiveFullscreen);
+            window.setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
+        window.getDecorView().post(this::applyImmersiveFullscreen);
         }
         // Keep the interface below a desktop window's title bar, driven by the window's own inset
         // dispatches so a resize, a windowing-mode change or a title bar coming and going all
@@ -971,8 +1024,18 @@ public final class SubCraftActivity extends NativeActivity {
             refreshWindowInsets();
             applyImmersiveFullscreen();
             suppressSelectionHandles();
-            if (inputView != null && inputView.getVisibility() == View.VISIBLE && !inputView.isFocused()) {
-                inputView.requestFocus();
+            if (inputView != null && inputView.getVisibility() == View.VISIBLE) {
+                if (!inputView.isFocused()) {
+                    inputView.requestFocus();
+                }
+                inputView.post(() -> {
+                    if (inputView != null && inputView.getVisibility() == View.VISIBLE) {
+                        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                        if (imm != null) {
+                            imm.showSoftInput(inputView, imeShowImplicitFlag ? InputMethodManager.SHOW_IMPLICIT : 0);
+                        }
+                    }
+                });
             }
             View decor = getWindow() != null ? getWindow().getDecorView() : null;
             if (decor != null) {
@@ -1006,7 +1069,7 @@ public final class SubCraftActivity extends NativeActivity {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("*/*");
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 requestIds.put(REQ_OPEN, id);
                 startActivityForResult(intent, REQ_OPEN);
@@ -1189,29 +1252,86 @@ public final class SubCraftActivity extends NativeActivity {
                 return "ERROR: Only content:// URIs are supported for SAF commit";
             }
             File srcFile = new File(path);
-            if (!srcFile.exists()) {
+            if (!srcFile.isFile()) {
                 return "ERROR: Staged file does not exist: " + path;
             }
-            // Use binary "w" mode to avoid text translation / truncation causing 0B files
-            OutputStream out = getContentResolver().openOutputStream(uri, "w");
-            if (out == null) out = getContentResolver().openOutputStream(uri, "wt");
-            if (out == null) return "ERROR: Android document provider did not open an output stream";
-            try (InputStream in = new FileInputStream(srcFile); OutputStream target = out) {
-                byte[] buffer = new byte[64 * 1024];
-                int count;
-                long total = 0;
-                while ((count = in.read(buffer)) != -1) {
-                    target.write(buffer, 0, count);
-                    total += count;
+            // Open staged source before truncating destination URI so missing files cannot wipe to 0B.
+            try (InputStream in = new FileInputStream(srcFile)) {
+                OutputStream out = openSafOutputStream(uri);
+                if (out == null) return "ERROR: Android document provider did not open an output stream";
+                try (OutputStream target = out) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int count;
+                    long total = 0;
+                    while ((count = in.read(buffer)) != -1) {
+                        target.write(buffer, 0, count);
+                        total += count;
+                    }
+                    target.flush();
+                    Log.i(TAG, "Committed " + total + " bytes from " + path + " to " + uri);
                 }
-                target.flush();
-                Log.i(TAG, "Committed " + total + " bytes from " + path + " to " + uri);
             }
             return "OK";
         } catch (Exception e) {
             Log.e(TAG, "Could not write a selected document", e);
             return "ERROR: Could not write the selected document: " + e.getMessage();
         }
+    }
+
+    private OutputStream openSafOutputStream(Uri uri) throws java.io.FileNotFoundException {
+        ContentResolver resolver = getContentResolver();
+        // Try truncating modes first ("t" = truncate, not text) so overwriting with a smaller
+        // file does not leave stale trailing bytes from the previous contents.
+        String[] modes = new String[] {"wt", "rwt", "w"};
+        for (int i = 0; i < modes.length; i++) {
+            String mode = modes[i];
+            boolean isLast = (i == modes.length - 1);
+            try {
+                android.content.res.AssetFileDescriptor afd = resolver.openAssetFileDescriptor(uri, mode);
+                if (afd != null) {
+                    java.io.FileOutputStream fos = afd.createOutputStream();
+                    if (!mode.contains("t")) {
+                        try {
+                            fos.getChannel().truncate(0);
+                        } catch (Exception ignored) { }
+                    }
+                    final java.io.FileDescriptor fd = fos.getFD();
+                    return new java.io.FilterOutputStream(fos) {
+                        @Override
+                        public void write(byte[] b, int off, int len) throws java.io.IOException {
+                            out.write(b, off, len);
+                        }
+                        @Override
+                        public void close() throws java.io.IOException {
+                            try {
+                                out.flush();
+                            } finally {
+                                try {
+                                    fd.sync();
+                                } catch (Exception ignored) { }
+                                try {
+                                    out.close();
+                                } finally {
+                                    try { afd.close(); } catch (Exception ignored) { }
+                                }
+                            }
+                        }
+                    };
+                }
+            } catch (IllegalArgumentException | UnsupportedOperationException | SecurityException | java.io.IOException e) {
+                if (isLast) {
+                    OutputStream direct = resolver.openOutputStream(uri, mode);
+                    if (direct != null) return direct;
+                    if (e instanceof java.io.FileNotFoundException) {
+                        throw (java.io.FileNotFoundException) e;
+                    }
+                    java.io.FileNotFoundException wrapped = new java.io.FileNotFoundException(e.getMessage());
+                    wrapped.initCause(e);
+                    throw wrapped;
+                }
+            }
+        }
+        return null;
     }
 
     private static String stagedStem(String path) {
@@ -1225,16 +1345,30 @@ public final class SubCraftActivity extends NativeActivity {
 
     private String uriForSibling(String path) {
         String stem = stagedStem(path);
+        File target = new File(path);
+        File targetParent = target.getParentFile();
+        String targetName = target.getName();
+        String fallback = null;
         try {
             for (Map.Entry<String, ?> entry : getSharedPreferences(PREFS, MODE_PRIVATE).getAll().entrySet()) {
                 if (!entry.getKey().startsWith("uri:") || !(entry.getValue() instanceof String uriText)) continue;
                 String staged = entry.getKey().substring("uri:".length());
-                if (stagedStem(staged).equals(stem)) return uriText;
+                if (staged.equals(stem)) return uriText;
+                if (fallback == null && stagedStem(staged).equals(stem)) {
+                    fallback = uriText;
+                    continue;
+                }
+                File stagedFile = new File(staged);
+                File stagedParent = stagedFile.getParentFile();
+                boolean sameParent = targetParent == null ? stagedParent == null : targetParent.equals(stagedParent);
+                if (fallback == null && sameParent && targetName.startsWith(stagedFile.getName() + ".")) {
+                    fallback = uriText;
+                }
             }
         } catch (Exception e) {
             Log.w(TAG, "Could not look up a staged document", e);
         }
-        return null;
+        return fallback;
     }
 
     private static String keepSuggestedExtension(String name, String suggested) {
@@ -1423,16 +1557,26 @@ public final class SubCraftActivity extends NativeActivity {
      * mirroring {@link #handleIncomingFiles}: the copy runs off the UI thread and the shell
      * picks each path up on a later {@link #intentPoll()}.
      */
-    private void stageDroppedFiles(List<Uri> uris) {
+    private void stageDroppedFiles(List<Uri> uris, DragAndDropPermissions permissions) {
         io.execute(() -> {
-            for (Uri uri : uris) {
-                try {
-                    File stage = newStageFile(displayName(uri), uri);
-                    copyUriToFile(uri, stage);
-                    rememberUri(stage, uri);
-                    intentPaths.offer(stage.getAbsolutePath());
-                } catch (Exception e) {
-                    Log.e(TAG, "Could not stage the dropped file: " + uri, e);
+            try {
+                for (Uri uri : uris) {
+                    try {
+                        File stage = newStageFile(displayName(uri), uri);
+                        copyUriToFile(uri, stage);
+                        rememberUri(stage, uri);
+                        intentPaths.offer(stage.getAbsolutePath());
+                        wakeNativeLoop();
+                        Log.i(TAG, "Dropped file staged: " + stage.getAbsolutePath());
+                    } catch (Exception e) {
+                        Log.e(TAG, "Could not stage the dropped file: " + uri, e);
+                    }
+                }
+            } finally {
+                if (permissions != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    try {
+                        permissions.release();
+                    } catch (Throwable ignored) {}
                 }
             }
         });
@@ -1484,7 +1628,14 @@ public final class SubCraftActivity extends NativeActivity {
                 try (FileOutputStream out = new FileOutputStream(file)) {
                     out.write(pdf);
                 }
-                final int pageCount = countPdfPages(file);
+                int count;
+                try {
+                    count = countPdfPages(file);
+                } catch (Throwable t) {
+                    Log.w(TAG, "Could not count PDF pages with PdfRenderer; falling back to PAGE_COUNT_UNKNOWN", t);
+                    count = PrintDocumentInfo.PAGE_COUNT_UNKNOWN;
+                }
+                final int pageCount = count;
                 runOnUiThread(() -> {
                     try {
                         manager.print(jobName, new PdfPrintAdapter(file, jobName, pageCount), null);
@@ -1557,7 +1708,8 @@ public final class SubCraftActivity extends NativeActivity {
                 byte[] buffer = new byte[64 * 1024];
                 int count;
                 while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                callback.onWriteFinished(null);
+                out.flush();
+                callback.onWriteFinished(new PageRange[] { PageRange.ALL_PAGES });
             } catch (Throwable error) {
                 callback.onWriteFailed(String.valueOf(error));
             }

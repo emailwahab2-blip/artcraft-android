@@ -142,7 +142,7 @@ impl SafState {
     }
 }
 
-fn saf_poll(bridge: &saf::Bridge, state: &SafState) {
+fn saf_poll(bridge: &saf::Bridge, state: &SafState) -> bool {
     for _ in 0..16 {
         let raw = match bridge.poll() {
             Ok(Some(raw)) => raw,
@@ -170,7 +170,7 @@ fn saf_poll(bridge: &saf::Bridge, state: &SafState) {
         }
         rfd::artcraft_saf::deliver(id, paths);
     }
-    state.mirror.sync(bridge);
+    state.mirror.sync(bridge)
 }
 
 fn install_saf_launcher(bridge: saf::Bridge, state: Arc<SafState>) {
@@ -236,7 +236,9 @@ struct PixelCraftAndroidApp {
 impl eframe::App for PixelCraftAndroidApp {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         system_fonts::install_system_fonts(ctx);
-        saf_poll(&self.bridge, &self.saf_state);
+        if saf_poll(&self.bridge, &self.saf_state) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(220));
+        }
         if self.intent_warmup > 0 {
             self.intent_warmup -= 1;
         } else if self.intent_warmup == 0 {
@@ -268,6 +270,26 @@ impl eframe::App for PixelCraftAndroidApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.inner.ui(ui, frame);
         mobile_text_bar::show_text_bar(ui.ctx());
+    }
+}
+
+
+fn device_is_high_density(app: &AndroidApp) -> Option<bool> {
+    use jni::{jni_sig, jni_str, JavaVM, objects::JObject};
+    let jvm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut _) };
+    let activity_raw = app.activity_as_ptr() as jni::sys::jobject;
+    let result = jvm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+        let activity = unsafe { env.as_cast_raw::<JObject>(&activity_raw)? };
+        Ok(env
+            .call_method(&*activity, jni_str!("isHighDensityDevice"), jni_sig!("()Z"), &[])?
+            .z()?)
+    });
+    match result {
+        Ok(is_dense) => Some(is_dense),
+        Err(error) => {
+            log::warn!("Could not determine screen density: {error}");
+            None
+        }
     }
 }
 
@@ -328,6 +350,9 @@ fn android_main(android_app: AndroidApp) {
         "PixelCraft",
         native,
         Box::new(move |cc| {
+            if device_is_high_density(app_bridge.android_app()) == Some(true) {
+                cc.egui_ctx.set_zoom_factor(0.75);
+            }
             let inner = PixelCraft::new(cc, None);
             let _mcp = mcp_http::start_mcp_service(
                 "PixelCraft".to_string(),
