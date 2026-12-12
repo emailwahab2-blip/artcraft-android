@@ -2809,7 +2809,27 @@ else:
 control_tx_def = ""
 control_init = ""
 ctx_store = ""
-if app in ("cadcraft", "deckcraft", "designcraft", "lightcraft", "soundcraft") or (app == "wordcraft" and bool(re.search(r"pub (?:use .*::|struct )ControlRequest\b", ui_text))):
+# Mod fork: WordCraft v0.20+ memindah ControlRequest/ControlChannel ke craft::automation::control
+# (with_control menerima ControlChannel) — tanpa cabang ini MCP jatuh ke DefaultMcpServer (get_status/ping saja).
+wordcraft_craft_control = app == "wordcraft" and not re.search(r"pub (?:use .*::|struct )ControlRequest\b", ui_text) and bool(re.search(r"fn with_control\(mut self, \w+: ControlChannel\)", ui_text))
+if wordcraft_craft_control:
+    control_tx_def = """pub static CONTROL_TX: std::sync::Mutex<Option<std::sync::mpsc::Sender<craft::automation::control::ControlRequest>>> = std::sync::Mutex::new(None);
+pub static EGUI_CTX: std::sync::Mutex<Option<egui::Context>> = std::sync::Mutex::new(None);
+
+"""
+    control_init = """        let (control_tx, control_rx) = std::sync::mpsc::channel();
+        if let Ok(mut g) = CONTROL_TX.lock() {
+            *g = Some(control_tx);
+        }
+        inner = inner.with_control(craft::automation::control::ControlChannel::new(control_rx));
+"""
+    ctx_store = """        if let Ok(mut g) = EGUI_CTX.lock() {
+            *g = Some(ctx.clone());
+        }
+"""
+if wordcraft_craft_control:
+    pass
+elif app in ("cadcraft", "deckcraft", "designcraft", "lightcraft", "soundcraft") or (app == "wordcraft" and bool(re.search(r"pub (?:use .*::|struct )ControlRequest\b", ui_text))):
     control_tx_def = f"""pub static CONTROL_TX: std::sync::Mutex<Option<std::sync::mpsc::Sender<{ui_ident}::ControlRequest>>> = std::sync::Mutex::new(None);
 pub static EGUI_CTX: std::sync::Mutex<Option<egui::Context>> = std::sync::Mutex::new(None);
 
@@ -2948,6 +2968,8 @@ try:
     if wordcraft_settings:
         # `craft::settings`: WordCraft's settings store (see WORDCRAFT_SETTINGS).
         craft_dep = 'craft = { workspace = true, features = ["ui", "window", "platform", "settings"] }\n'
+    if app == "wordcraft" and wordcraft_craft_control:
+        craft_dep = craft_dep.replace('"settings"]', '"settings", "automation"]').replace('"platform"]', '"platform", "automation"]')
     wordcraft_dep = 'wordcraft-fonts = { workspace = true }\nwordcraft-control-key = { workspace = true }\n' if app == "wordcraft" else ''
     figcraft_dep = 'figcraft-text = { workspace = true }\n' if app == "figcraft" else ''
     platform_dep = (
@@ -5132,7 +5154,9 @@ let make: MakeServer = Arc::new(move || {
     default_make = '''    let make: MakeServer = Arc::new(move || {
         Box::new(DefaultMcpServer::new(app_name.clone(), app_version.clone()))
     });'''
-    if app in suites and (app != "wordcraft" or bool(re.search(r"pub (?:use .*::|struct )ControlRequest\b", ui_text))):
+    if app == "wordcraft" and wordcraft_craft_control:
+        mcp_code = mcp_code.replace(default_make, suites[app].strip().replace("wordcraft_ui_egui::ControlRequest::new", "craft::automation::control::ControlRequest::new"))
+    elif app in suites and (app != "wordcraft" or bool(re.search(r"pub (?:use .*::|struct )ControlRequest\b", ui_text))):
         mcp_code = mcp_code.replace(default_make, suites[app].strip())
     (staging_dir / "src" / "mcp_http.rs").write_text(mcp_code)
     # The custom IME bridge is removed to allow egui native IME. Do not copy ime_bridge.rs
