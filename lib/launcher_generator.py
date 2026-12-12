@@ -5158,6 +5158,10 @@ let make: MakeServer = Arc::new(move || {
         mcp_code = mcp_code.replace(default_make, suites[app].strip().replace("wordcraft_ui_egui::ControlRequest::new", "craft::automation::control::ControlRequest::new"))
     elif app in suites and (app != "wordcraft" or bool(re.search(r"pub (?:use .*::|struct )ControlRequest\b", ui_text))):
         mcp_code = mcp_code.replace(default_make, suites[app].strip())
+    # Port MCP tetap per app agar beberapa app bisa jalan bersamaan (dulu semua 27880).
+    mcp_port = {"wordcraft": 27880, "deckcraft": 27881}.get(app)
+    if mcp_port:
+        mcp_code = mcp_code.replace("27880", str(mcp_port))
     (staging_dir / "src" / "mcp_http.rs").write_text(mcp_code)
     # The custom IME bridge is removed to allow egui native IME. Do not copy ime_bridge.rs
 
