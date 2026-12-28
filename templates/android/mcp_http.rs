@@ -246,10 +246,12 @@ pub fn start_mcp_service(app_name: String, app_version: String, ready: Ready) ->
     let make: MakeServer = Arc::new(move || {
         Box::new(DefaultMcpServer::new(app_name.clone(), app_version.clone()))
     });
+    // Hanya perangkat ini sendiri: tokennya tetap dan tertulis di kode publik, jadi jangan dibuka
+    // ke jaringan (WiFi). MCP_BIND_HOST menggantinya bila memang perlu.
     let host: IpAddr = std::env::var("MCP_BIND_HOST")
         .ok()
         .and_then(|h| h.parse().ok())
-        .unwrap_or_else(|| IpAddr::from([0, 0, 0, 0]));
+        .unwrap_or_else(|| IpAddr::from([127, 0, 0, 1]));
     let addr = SocketAddr::new(host, 27880);
     let token = match std::env::var("MCP_TOKEN") {
         Ok(t) if !t.trim().is_empty() => t,

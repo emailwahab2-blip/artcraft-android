@@ -83,6 +83,14 @@ Fitur ini adalah port dari add-in LibreOffice *Quran For LibreOffice Writer* (Wo
 - **Ribbon sementara:** saat ringkas, ketuk sebuah tab → baris grup tampil. Tertutup sendiri sesudah tombol dipakai (kecuali yang membuka menu/popover atau kolom ketik), saat dokumen disentuh, saat tab yang sama diketuk lagi, saat Esc, atau saat File dibuka.
 - Ribbon sementara tampil di slotnya sendiri (dokumen turun sebentar), bukan lapisan melayang: tombol craft hanya tersambung ke perintah app di dalam wilayah jendela shell. Slot `ribbonDrop` bawaan hanya aktif di mode Focus.
 
+### 3d. Tab panel Navigasi
+
+`lib/wordcraft_nav_tabs.sh`: di v0.20.1 tab Headings/Pages/Results tidak bereaksi saat diketuk, karena `panes/nav.rs` hanya membaca `out.picked` (pilihan menu overflow). Tambalan ini ikut membaca peristiwa `Selection`, sama dengan perbaikan upstream di `main`. Buang skripnya saat versi WordCraft dinaikkan melewati perbaikan itu.
+
+### 3e. Server MCP hanya untuk perangkat sendiri
+
+`templates/android/mcp_http.rs`: alamat bawaan `0.0.0.0` → `127.0.0.1` (semua app). Tokennya tetap dan publik, jadi server tidak boleh terbuka ke WiFi. Port: WordCraft 27880, DeckCraft 27881.
+
 ### 4. Perbaikan kecocokan dengan kode upstream baru
 
 `lib/scrolling.sh` menambahkan field `request_ime_hide` ke `WordApp`. Upstream menambahkan `clipboard_published: _,` di destrukturisasi `swap_window` (`window_ui.rs`), sehingga pola lama tidak cocok lagi dan build gagal dengan E0027. Sekarang ada pola cadangan yang menangani bentuk baru itu.
